@@ -1,0 +1,912 @@
+/* static/hypothermia.css */
+/* ───────── 全域變數 ───────── */
+
+:root {
+  --bg-start:   #f6faf5;
+  --bg-end:     #e3eaf2;
+  --surface:    rgba(255,255,255,0.92);
+  --primary:    #007aff;
+  --primary-d:  #a8002a;
+  --primary-bg: #e8f0fe;
+  --text-dark:  #202124;
+  --text-light: #506074;
+  --grey-100:   #e5e7eb;
+  --grey-600:   #768390;
+  --radius:     18px;
+  --radius-btn: 16px;
+  --shadow:     0 4px 24px 0 rgba(0,30,90,0.09), 0 1.5px 7px 0 rgba(0,0,0,0.06);
+  --shadow-card:0 1.5px 8px 0 rgba(0,80,160,0.10);
+  --shadow-btn: 0 1.5px 8px 0 rgba(0,80,160,0.10);
+  --transit:    0.18s cubic-bezier(.44,.13,.48,.87);
+}
+/* 重設 */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+html, body {
+  height: 100%;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: linear-gradient(180deg, var(--bg-start), var(--bg-end));
+  color: var(--text-dark);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* App Shell */
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  overflow: hidden;
+}
+
+/* Header（sticky + 毛玻璃） */
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  height: 44px;
+  line-height: 44px;
+  text-align: center;
+  font-size: 17px;
+  font-weight: 500;
+  background: rgba(255,255,255,0.8);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 1px 0 rgba(0,0,0,0.05);
+}
+
+/* 主要捲動區 */
+.app-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0.75rem 1rem;
+}
+
+/* 卡片容器 */
+.hypo-wrapper {
+  max-width: 680px;
+  margin: 0 auto;
+}
+
+/* 卡片樣式 */
+.card {
+  background: rgba(255,255,255,0.97);
+  backdrop-filter: blur(20px) saturate(1.3);
+  border-radius: 28px;
+  box-shadow:
+    0 12px 38px 0 rgba(80,170,255,0.11),
+    0 3px 16px 0 rgba(140,170,210,0.05);
+  padding: 2.5rem 2rem 2.1rem 2rem;
+  margin: 1.5rem 0;
+  position: relative;
+  isolation: isolate;
+  overflow: visible;
+  border: 1.3px solid #e3eaf2;
+  animation: cardFadeIn 1.08s cubic-bezier(.29,1.01,.38,1.02) 0.09s both;
+  opacity: 0;
+  transform: translateY(30px) scale(0.98);
+}
+.card:hover {
+  box-shadow:
+    0 24px 54px 0 rgba(55,125,255,0.18),
+    0 9px 36px 0 rgba(32,40,90,0.13),
+    0 1.5px 9px 0 rgba(40,140,250,0.17);
+  border: 2.2px solid #64b5ffcc;
+}
+
+@keyframes cardFadeIn {
+  0%   { opacity: 0; transform: translateY(36px) scale(0.98);}
+  85%  { opacity: 1; transform: translateY(-6px) scale(1.03);}
+  100% { opacity: 1; transform: translateY(0) scale(1);}
+}
+
+/* 卡片上光線細節 */
+.card::before {
+  content: "";
+  position: absolute;
+  left: 50%; top: 0;
+  width: 80%; height: 34px;
+  transform: translateX(-50%);
+  background: linear-gradient(180deg, #e0f2fecc 2%, #fff0 100%);
+  border-radius: 0 0 30px 30px;
+  filter: blur(2.2px) brightness(1.14);
+  opacity: 0.55;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* 標題 */
+.card h2 {
+  font-size: 1.19rem;
+  font-weight: 800;
+  text-align: center;
+  margin-bottom: 1.2rem;
+  color: #2563eb;
+  letter-spacing: 0.08em;
+  background: linear-gradient(91deg, #38bdf8 8%, #6366f1 63%, #14b8a6 95%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: titleGradient 6s linear infinite alternate;
+}
+@keyframes titleGradient {
+  0% {background-position:0 55%;}
+  100% {background-position:120% 65%;}
+}
+
+/* 動畫關鍵影格 */
+@keyframes slideUpFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 只有當該 view 被 activate 時，才執行動畫 */
+.view.active .card {
+  animation: slideUpFadeIn 0.3s ease-out forwards;
+}
+
+/* 標題 */
+form.card h2 {
+  font-size: 1.15rem;
+  font-weight: 500;
+  text-align: center;
+  margin-bottom: 0.75rem;
+  color: var(--primary);
+}
+
+/* 參數欄位：Grid 自動排版 */
+.row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+/* Label + Input */
+label {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--grey-600);
+}
+input, select {
+  margin-top: 0.3rem;
+  padding: 0.5rem 0.6rem;
+  font-size: 0.9rem;
+  border: 1px solid #d1d1d6;
+  border-radius: 12px;
+    background: rgba(246,248,255,0.94);
+  box-shadow:
+    0 2px 10px 0 rgba(80,170,255,0.04),
+    0 0.5px 2px 0 rgba(120,140,180,0.08);
+}
+input:focus, select:focus {
+  outline: 2.2px solid #60a5fa;
+  border-color: #2563eb;
+  background: #f0f9ff;
+  box-shadow: 0 2px 16px 0 rgba(80,170,255,0.13);
+}
+/* 按鈕 */
+button {
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+  font-weight: 700;
+  border: none;
+  border-radius: 12px;
+  transition: transform 0.1s ease, background 0.2s;
+}
+button:active {
+  transform: scale(0.95);
+  opacity: 0.85;
+}
+button.primary {
+  width: 100%;
+  padding: 0.9rem;
+  font-size: 1rem;
+  background: linear-gradient(90deg, #007aff 70%, #60a5fa 100%);
+  color: #fff;
+}
+button.primary:hover, button.primary:focus {
+  background: linear-gradient(91deg, #2563eb 18%, #6366f1 70%, #14b8a6 100%);
+  box-shadow: 0 6px 32px rgba(30,90,200,0.18);
+  transform: scale(1.015);
+}
+button.secondary {
+  width: 100%;
+  margin-top: 0.3rem;
+  margin-bottom: 0.5rem;
+  padding: 0.5rem;
+  font-size: 0.85rem;
+  background: linear-gradient(90deg, #546e7a 70%, #8ba5b1 100%);
+  color: #fff;
+}
+button.secondary:hover {
+  background: #455a64;
+}
+.msg {
+  font-size: 0.95rem;
+  color: #d32f2f;
+  text-align: center;
+  margin-top: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+
+/* Copyright 行動版置中 */
+.copyright {
+  text-align: center;
+  font-size: 0.82rem;
+  color: #a5b5c8;
+  margin: 0.7rem 0 0.5rem 0;
+  letter-spacing: 0.12em;
+}
+
+/* 結果彈窗 */
+.overlay-card {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.6);
+  opacity: 0;
+  visibility: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.25s ease, visibility 0.25s ease;
+  z-index: 1000;
+}
+.overlay-card.active {
+  opacity: 1;
+  visibility: visible;
+}
+.modal {
+  background: #fff;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 1rem;
+  max-width: 680px;
+  width: 90%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: scale(0.96);
+  opacity: 0;
+  transition: transform 0.25s ease, opacity 0.25s ease;
+}
+.overlay-card.active .modal {
+  transform: scale(1);
+  opacity: 1;
+}
+canvas {
+  width: 100% !important;
+  max-height: 65vh;
+}
+#summary {
+  margin-top: 0.8rem;
+  padding: 0.9rem 1.2rem;
+  background: linear-gradient(90deg, #e0f2fe 60%, #f1f5fa 100%);
+  border-radius: 12px;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #0466c8;
+  letter-spacing: 0.01em;
+  box-shadow: 0 2px 12px 0 rgba(0, 140, 255, 0.06);
+  border: 1.2px solid #bae6fd;
+  text-align: center;
+  transition: background 0.18s, border 0.18s, color 0.18s;
+}
+
+#summary.danger {
+  background: linear-gradient(90deg, #fee2e2 80%, #eb9984 100%);
+  color: #d32f2f;
+  border: 1.2px solid #fecaca;
+}
+#summary.safe {
+  background: linear-gradient(90deg, #dcfce7 60%, #e0f2fe 100%);
+  color: #2e7d32;
+  border: 1.2px solid #bbf7d0;
+}
+
+.hidden {
+  display: none;
+}
+
+/* 行動版底部導航（sticky + 毛玻璃） */
+.bottom-nav {
+  position: sticky;
+  bottom: 0;
+  z-index: 100;
+  height: 50px;
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  background: 
+    linear-gradient(122deg, #e0e7ff 0%, #f5f7fa 60%, #e3eaf2 100%) padding-box,
+    rgba(255,255,255,0.93) border-box;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 -1px 0 rgba(0,0,0,0.05);
+}
+.bottom-nav button {
+  background: none;
+  border: none;
+  color: var(--grey-600);
+  font-size: 1.3rem;
+  flex: 1;
+}
+.bottom-nav button.active {
+  color: var(--primary);
+  
+}
+.bottom-nav .material-icons {
+  font-size: 1.1em;
+  filter: drop-shadow(0 2px 7px #60a5fa29);
+}
+
+
+/* 三個主畫面切換（輸入／歷史／設定） */
+.view {
+  display: none;
+}
+.view.active {
+  display: block;
+}
+
+/* 單筆刪除按鈕 */
+.hist-main {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.delete-btn {
+  background: none;
+  border: none;
+  font-size: 1.3rem;
+  color: #d32f2f;
+  cursor: pointer;
+  padding: 0 0.2rem;
+}
+.delete-btn:hover {
+  opacity: 0.7;
+}
+
+/* 歷史輸入參數 */
+.hist-input {
+  margin-top: 0.3rem;
+  font-size: 0.85rem;
+  color: #455a64;
+  line-height: 1.3;
+}
+
+/* 清除全部按鈕 */
+#clearHistory {
+  font-size: 0.8rem;
+  padding: 0.3rem 0.6rem;
+  margin-bottom: 0.5rem;
+  background: #f44336;
+  color: #fff;
+  border-radius: 8px;
+}
+#clearHistory:hover {
+  opacity: 0.85;
+}
+
+/* 在設定區域專用，強制兩欄排列 */
+#settingsView .row {
+  gap: 1rem 1.5rem;
+  margin-bottom: 1.5rem;  /* 加大上下間距 */
+}
+
+/* 只針對設定頁面的卡片 */
+#settingsView .card {
+  padding: 2rem;         /* 比輸入頁更寬鬆 */
+}
+
+/* 輸入框與標籤間距加大，提升可讀性 */
+#settingsView label {
+  margin-bottom: 0.75rem;
+}
+
+/* 儲存、還原按鈕並排 */
+#settingsView .card > button {
+  width: calc(50% - 0.5rem);
+}
+#settingsView #saveSettings {
+  margin-right: 1rem;
+}
+
+/* ─────────── 歷史紀錄改版 ─────────── */
+
+/* 1. 外層清單 */
+#historyList {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+/* 2. 每一筆 li */
+#historyList li {
+  background: var(--surface);
+  backdrop-filter: blur(6px);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  margin-bottom: 1rem;
+  overflow: hidden;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+#historyList li:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(0,0,0,0.2);
+}
+
+/* 3. Header：時間＋狀態＋按鈕 */
+.hist-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem;
+}
+.hist-text {
+  display: flex;
+  flex-direction: column;
+}
+.hist-time {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--text-dark);
+}
+.hist-status {
+  font-size: 0.9rem;
+  color: var(--primary);
+  margin-top: 0.25rem;
+}
+
+/* 4. 動作按鈕群 */
+.hist-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+.hist-actions button {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0.3rem;
+  border-radius: 50%;
+  font-size: 1.2rem;
+  transition: background 0.2s, color 0.2s;
+}
+.hist-actions .delete-btn:hover {
+  background: rgba(211,47,47,0.1);
+  color: #b71c1c;
+}
+.hist-actions .expand-btn:hover {
+  background: rgba(0,122,255,0.1);
+  color: var(--primary-d);
+}
+
+/* 5. 詳細區塊，預設收合 */
+.hist-details {
+  display: none;           /* 預設收起 */
+  padding: 0 1rem 1rem;
+  font-size: 0.85rem;
+  color: var(--grey-600);
+  line-height: 1.4;
+  border-top: 1px solid rgba(0,0,0,0.05);
+}
+
+/* 展開後，才變成 grid 排版 */
+#historyList li.expanded .hist-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 0.5rem 1rem;
+}
+
+/* 6. 清除全部按鈕 */
+#clearHistory {
+  display: block;
+  margin: 0.7rem auto 1.2rem auto;
+  padding: 0.66rem 1.6rem;
+  font-size: 1rem;
+  border-radius: var(--radius-btn);
+  box-shadow: var(--shadow-btn);
+  background: linear-gradient(96deg, #fd7267 70%, #fc9292 100%);
+  color: #fff;
+  border: none;
+}
+#clearHistory:hover {
+  background: linear-gradient(96deg, #e55454 70%, #f48b8b 100%);
+  color: #fff;
+  opacity: 0.91;
+}
+
+
+
+/* ───────── 桌機專屬樣式（螢幕寬度 ≥768px） ───────── */
+@media (min-width: 768px) {
+  .app-shell {
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+  .app-header {
+    position: relative;
+    background: var(--surface);
+    backdrop-filter: none;
+    box-shadow: var(--shadow);
+  }
+  .bottom-nav {
+    display: none;
+  }
+  .app-content {
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 3rem;
+  }
+  .hypo-wrapper {
+    width: 800px;
+    margin: 2rem auto 3rem;
+  }
+  .card {
+    margin: 0;
+    padding: 2rem;
+    max-width: 100%;
+    opacity: 0;
+    transform: translateY(12px);
+  }
+
+  .card:hover {
+  box-shadow:
+    0 24px 54px 0 rgba(55,125,255,0.18),
+    0 9px 36px 0 rgba(32,40,90,0.13),
+    0 1.5px 9px 0 rgba(40,140,250,0.17);
+  border: 2.2px solid #64b5ffcc;
+}
+  
+  .view.active .card {
+    animation: slideUpFadeIn 0.3s ease-out forwards;
+  }
+  .row {
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 1rem 2rem;
+  }
+  .copyright {
+    margin-top: 1rem;
+  }
+}
+
+/* 超大螢幕微調 */
+@media (min-width: 1200px) {
+  .app-content {
+    padding: 4rem;
+  }
+  .hypo-wrapper {
+    width: 900px;
+  }
+  .card {
+    padding: 2.5rem;
+  }
+}
+
+/* --- 圖表顯示美化 --- */
+.modal canvas#tempChart {
+  background: #f9fbfd;
+  border-radius: 18px;
+  box-shadow: 0 6px 40px 0 rgba(50,120,230,0.09), 0 1.5px 8px 0 rgba(80,140,200,0.09);
+  margin-bottom: 1.6rem;
+  padding: 1rem 1.2rem 0.5rem 1.2rem;
+  border: 1.5px solid #dbeafe;
+  width: 100% !important;
+  max-height: 340px;
+  box-sizing: border-box;
+  display: block;
+  transition: box-shadow 0.18s, border 0.18s;
+}
+.modal canvas#tempChart:hover {
+  box-shadow: 0 8px 36px 0 rgba(60,130,220,0.16), 0 3px 16px 0 rgba(30,30,60,0.10);
+  border: 2.2px solid #60a5fa;
+}
+
+/* ==== 超有設計感 Apple Header ==== */
+.apple-header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6em;
+  background: 
+    linear-gradient(120deg, #e0e7ff 0%, #f5f7fa 45%, #e3eaf2 100%),
+    rgba(255,255,255,0.84);
+  backdrop-filter: blur(20px) saturate(1.7);
+  box-shadow: 0 8px 36px 0 rgba(0,60,120,0.12), 0 1.5px 7px 0 rgba(0,0,0,0.05);
+  border-bottom: 1.5px solid #e3eaf2;
+  transition: background 0.18s, box-shadow 0.18s;
+  overflow: hidden;
+  /* 炫光裝飾，僅做裝飾用 */
+}
+.apple-header::before {
+  content: "";
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 220px; height: 85px;
+  background: radial-gradient(ellipse 50% 90% at 60% 55%, #b6d0ff77 60%, transparent 100%);
+  transform: translate(-50%, -50%) scale(1.2);
+  pointer-events: none;
+  z-index: 0;
+  filter: blur(14px);
+  opacity: 0.5;
+  animation: headerGlow 4s cubic-bezier(.61,-0.03,.36,1.08) infinite alternate;
+}
+@keyframes headerGlow {
+  0%   { opacity: 0.54; transform: translate(-50%,-50%) scale(1.1);}
+  55%  { opacity: 0.82; transform: translate(-50%,-47%) scale(1.17);}
+  100% { opacity: 0.40; transform: translate(-50%,-50%) scale(1.0);}
+}
+
+/* 圖示與標題動畫 */
+.apple-header .header-icon,
+#header-title {
+  position: relative;
+  z-index: 1;
+}
+
+/* 進場動畫 */
+.apple-header {
+  opacity: 0;
+  transform: translateY(-24px) scale(0.97);
+  animation: headerFadeIn 0.92s cubic-bezier(.32,.93,.59,1.01) 0.08s forwards;
+}
+@keyframes headerFadeIn {
+  from { opacity: 0; transform: translateY(-24px) scale(0.97);}
+  60%  { opacity: 1; transform: translateY(3px) scale(1.05);}
+  to   { opacity: 1; transform: translateY(0) scale(1);}
+}
+
+/* 標題文字質感細節 */
+#header-title {
+  font-size: 1.32em;
+  font-weight: 800;
+  color: #162b56;
+  letter-spacing: 0.09em;
+  text-shadow: 0 2px 12px rgba(70,155,255,0.10), 0 1.5px 3px rgba(0,90,230,0.04);
+  background: linear-gradient(90deg,#0ea5e9 12%,#6366f1 52%,#14b8a6 90%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: titleGradient 8s linear infinite alternate;
+}
+@keyframes titleGradient {
+  0% {background-position:0 55%;}
+  100% {background-position:120% 65%;}
+}
+.apple-header .header-icon {
+  font-size: 2.25em;
+  color: #008aff;
+  filter: drop-shadow(0 3px 8px rgba(38,136,255,0.09));
+  transition: color 0.18s;
+}
+
+/* 行動裝置調整 */
+@media (max-width: 500px) {
+  .apple-header { height: 48px; font-size: 1.01rem;}
+  #header-title { font-size: 1.04em; }
+  .apple-header .header-icon { font-size: 1.35em; }
+}
+
+/* ==== Pro Apple Header 極致進階風格 ==== */
+.pro-apple-header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  height: 70px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6em;
+  background: 
+    linear-gradient(112deg, #e0e7ff 0%, #f5f7fa 45%, #e3eaf2 100%) padding-box,
+    rgba(255,255,255,0.93) border-box;
+  box-shadow: 0 10px 40px 0 rgba(50,130,220,0.14), 0 2px 8px 0 rgba(0,0,0,0.06);
+  border-bottom: 1.6px solid #dae5f7;
+  border-radius: 0 0 30px 30px;
+  backdrop-filter: blur(24px) saturate(1.8);
+  overflow: visible;
+  isolation: isolate;
+  animation: headerFadeIn 1s cubic-bezier(.32,.93,.59,1.01) 0.09s forwards;
+  opacity: 0;
+  transform: translateY(-24px) scale(0.98);
+}
+
+/* 進場動畫 */
+@keyframes headerFadeIn {
+  0%   { opacity: 0; transform: translateY(-24px) scale(0.97);}
+  60%  { opacity: 1; transform: translateY(5px) scale(1.06);}
+  100% { opacity: 1; transform: translateY(0) scale(1);}
+}
+
+/* 光暈動態背景裝飾 */
+.header-lights {
+  position: absolute;
+  left: 50%; top: 56%;
+  width: 350px; height: 110px;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.78;
+  filter: blur(26px) brightness(1.15) saturate(1.23);
+  transform: translate(-50%, -50%) scale(1.07) rotate(-8deg);
+  background:
+    radial-gradient(ellipse 80% 60% at 58% 48%, #8cc8ffcc 10%, #5eead4bb 38%, #e0e7ff00 85%),
+    radial-gradient(ellipse 50% 60% at 33% 80%, #c7d2fe88 12%, #6366f177 40%, #e0e7ff00 90%),
+    radial-gradient(ellipse 40% 40% at 60% 5%, #60a5fa88 22%, #fff0 100%);
+  animation: lightFloat 6s ease-in-out infinite alternate;
+}
+@keyframes lightFloat {
+  0%   { opacity: 0.70; transform: translate(-50%,-50%) scale(1.07) rotate(-8deg);}
+  44%  { opacity: 0.93; transform: translate(-53%,-52%) scale(1.18) rotate(4deg);}
+  100% { opacity: 0.56; transform: translate(-48%,-46%) scale(1.08) rotate(-12deg);}
+}
+
+/* 主標題文字質感＋流動光感動態 */
+#header-title {
+  position: relative;
+  z-index: 1;
+  font-size: 1.52em;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  line-height: 1.24;
+  background: linear-gradient(91deg, #38bdf8 18%, #6366f1 53%, #14b8a6 85%);
+  background-size: 180% 180%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  text-shadow:
+    0 1.5px 8px rgba(50,150,230,0.13),
+    0 4px 24px rgba(70,210,255,0.07);
+  animation: titleShine 8s linear infinite alternate;
+}
+@keyframes titleShine {
+  0% { background-position: 0% 55%;}
+  100% { background-position: 120% 70%;}
+}
+
+/* 圖標有層次的光澤感 */
+.pro-apple-header .header-icon {
+  position: relative;
+  z-index: 1;
+  font-size: 2.25em;
+  color: #08aaff;
+  /* filter: drop-shadow(0 6px 18px #5eead477)
+          drop-shadow(0 3px 8px #60a5fa55)
+          drop-shadow(0 1px 3px #6366f188); */
+  animation: iconFloat 3.4s cubic-bezier(.44,.13,.48,.87) infinite alternate;
+  transition: color 0.22s;
+}
+@keyframes iconFloat {
+  0% { transform: translateY(0);}
+  70% { transform: translateY(-4px);}
+  100% { transform: translateY(0);}
+}
+
+/* 小裝置適應 */
+@media (max-width: 520px) {
+  .pro-apple-header { height: 50px; font-size: 1.01rem;}
+  #header-title { font-size: 1.07em; }
+  .pro-apple-header .header-icon { font-size: 1.38em; }
+  .header-lights { width: 185px; height: 55px; }
+}
+
+/* 讓 app-header 內部內容永遠在最上層 */
+.pro-apple-header .header-icon, .pro-apple-header #header-title {
+  position: relative;
+  z-index: 1;
+}
+
+.toast {
+  position: fixed;
+  left: 50%; bottom: 44px;
+  transform: translateX(-50%) scale(0.98);
+  min-width: 180px;
+  max-width: 80vw;
+  padding: 1.02em 1.4em;
+  border-radius: 16px;
+  background: rgba(37, 99, 235, 0.95);
+  color: #fff;
+  font-size: 1.05em;
+  font-weight: 600;
+  text-align: center;
+  box-shadow: 0 6px 32px rgba(30,90,200,0.16), 0 2px 8px rgba(60,80,130,0.13);
+  z-index: 3000;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.28s cubic-bezier(.34,1.44,.63,1), transform 0.26s cubic-bezier(.26,1.14,.54,.97);
+}
+.toast.show {
+  opacity: 1;
+  transform: translateX(-50%) scale(1.00);
+  pointer-events: auto;
+}
+@media (max-width: 600px) {
+  .toast { font-size: 0.97em; padding: 0.82em 1em; }
+}
+
+/* 桌面專用導航列，預設隱藏 */
+.desktop-nav {
+  display: none;
+}
+
+/* 桌面螢幕顯示 desktop-nav、隱藏 bottom-nav */
+@media (min-width: 768px) {
+  .desktop-nav {
+    display: flex;
+    position: fixed;
+    left: 32px;
+    top: 95px;
+    flex-direction: column;
+    gap: 18px;
+    background: rgba(255,255,255,0.93);
+    box-shadow: 0 8px 36px rgba(60,130,230,0.09), 0 1.5px 8px rgba(80,140,200,0.06);
+    border-radius: 22px;
+    padding: 28px 22px 32px 22px;
+    z-index: 111;
+    animation: slideInNav 0.75s cubic-bezier(.29,1.01,.38,1.02);
+  }
+  .desktop-nav button {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 13px;
+    background: none;
+    border: none;
+    color: #607d8b;
+    font-size: 1.12em;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    padding: 0.72em 1em;
+    border-radius: 14px;
+    cursor: pointer;
+    transition: background 0.17s, color 0.18s, box-shadow 0.18s;
+  }
+  .desktop-nav button.active, .desktop-nav button:hover {
+    background: linear-gradient(93deg, #38bdf8 21%, #6366f1 81%);
+    color: #fff;
+    box-shadow: 0 2px 18px 0 rgba(80,150,250,0.13);
+  }
+  .desktop-nav .material-icons {
+    font-size: 1.43em;
+    vertical-align: middle;
+    transition: color 0.18s;
+  }
+  .desktop-nav button.active .material-icons,
+  .desktop-nav button:hover .material-icons {
+    color: #fff;
+  }
+  .bottom-nav {
+    display: none;
+  }
+  /* 讓主要內容靠右有距離，不會被 desktop-nav 擋到 */
+  .app-content {
+    margin-left: 115px;
+  }
+}
+
+/* 導航進場動畫 */
+@keyframes slideInNav {
+  from { opacity: 0; transform: translateX(-22px) scale(0.94);}
+  to   { opacity: 1; transform: translateX(0) scale(1);}
+}
+
+
