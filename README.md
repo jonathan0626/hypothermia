@@ -5,6 +5,10 @@ The app provides real-time visualization, history management, and weather auto-f
 
 ---
 
+<img width="307" height="597" alt="image" src="https://github.com/user-attachments/assets/d6ac106c-8106-4566-96f1-771e9da68084" />
+<img width="308" height="597" alt="image" src="https://github.com/user-attachments/assets/ed0ca6bb-bcac-4409-b416-aca540094c56" />
+
+
 ## 🚀 Features
 - Input personal data (height, weight, shoulder width, etc.)
 - Set initial body temperature and environmental conditions
