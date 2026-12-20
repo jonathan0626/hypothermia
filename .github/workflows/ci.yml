@@ -1,0 +1,32 @@
+name: Thermal lab
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Model, API and browser
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Create the isolated Flask environment
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt
+      - name: Check model, HTTP contract and station data
+        run: .venv/bin/python -m unittest discover -s tests -v
+      - name: Check SVG geometry and local history
+        run: |
+          npm ci --ignore-scripts
+          npm test
+      - name: Exercise the interface on four viewport sizes
+        run: |
+          npx playwright install --with-deps --only-shell chromium
+          npm run test:ui
