@@ -39,7 +39,7 @@ git clone https://github.com/jonathan0626/hypothermia.git
 cd hypothermia
 ```
 
-For the redesign preview, run `git switch codex/alpine-thermal-lab` before setup. Create a virtual environment with `python -m venv .venv`, then activate it.
+Create a virtual environment with `python -m venv .venv`, then activate it.
 
 | macOS / Linux | Windows PowerShell |
 | --- | --- |
