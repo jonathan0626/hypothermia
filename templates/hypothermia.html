@@ -1,197 +1,189 @@
-{% block content %}
-<!-- Safe-area 與 App Shell 結構 -->
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<link rel="stylesheet" href="{{ url_for('static', filename='hypothermia.css') }}"/>
-<link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
-<link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}" type="image/x-icon">
-
-<div class="app-shell">
-  <!-- Header -->
-<header class="app-header apple-header pro-apple-header">
-  <!-- <div class="header-lights"></div> -->
-  <span class="material-icons header-icon">ac_unit</span>
-  <span id="header-title" data-i18n="low-temperature-risk">低溫風險預測</span>
-</header>
-
-
-  <!-- 主要內容 -->
-  <main class="app-content">
-    <div id="toast" class="toast"></div>
-
-    <!-- 輸入頁面 -->
-    <div id="formView" class="view active">
-      <div class="hypo-wrapper">
-        <form id="hypoForm" class="card">
-          <h2 id="form-title" data-i18n="input-data">輸入資料</h2>
-          <!-- 新增「使用預設資料」按鈕 -->
-          <button type="button" id="usePersonal" class="secondary" data-i18n="usePreset">使用預設資料</button>
-          <button type="button" id="getWeather" class="secondary">
-            <span class="material-icons" style="vertical-align:middle; font-size:1.1em;">my_location</span>
-            <span id="getWeather-text" data-i18n="auto-fetch-weather">自動抓取定位天氣</span>
-          </button>
-
-          <!-- 參數欄位：Grid 自動多欄 -->
-          <div class="row">
-            <label><span data-i18n="height">身高 (cm)</span>
-              <input name="M" type="number" step="0.01" min="0" required>
-            </label>
-            <label><span data-i18n="weight">體重 (kg)</span>
-              <input name="Wkg" type="number" step="0.1" min="30" required>
-            </label>
-            <label><span data-i18n="shoulder-width">肩寬 (m)</span>
-              <input name="Wshould" type="number" step="0.01" min="0.1" required>
-            </label>
-            <label><span data-i18n="initial-temp">初始體溫 (°C)</span>
-              <input name="T0" type="number" step="0.1" value="37" min="30"required>
-            </label>
-            <label><span data-i18n="environment-temp">環境溫度 (°C)</span>
-              <input name="Tenv_C" type="number" step="0.1" min="-100"required>
-            </label>
-            <label><span data-i18n="wind-speed">風速 (m/s)</span>
-              <input name="Vwind" type="number" step="0.1" min="0" value="0">
-            </label>
+{% from 'icons.html' import symbols, icon %}
+{% macro tr(zh, en) -%}<span data-en="{{ en }}">{{ zh }}</span>{%- endmacro %}
+{% macro field(key, zh, en, unit, factor=1, initial=none) %}
+  {% set spec = inputs[key] %}
+  <label class="field">
+    {{ tr(zh, en) }}
+    <span class="control">
+      <input type="number" name="{{ key }}" required step="any"
+        data-scale="{{ factor }}" min="{{ (spec.minimum * factor)|round(5) }}"
+        max="{{ (spec.maximum * factor)|round(5) }}"
+        value="{{ initial if initial != none else (spec.default * factor)|round(5) }}">
+      {% if unit %}<small>{{ unit }}</small>{% endif %}
+    </span>
+  </label>
+{% endmacro %}
+{% macro body_fields(settings=false) %}
+  {{ field('M', '身高', 'Height', 'cm', 100) }}
+  {{ field('Wkg', '體重', 'Weight', 'kg') }}
+  {{ field('Wshould', '肩寬', 'Shoulder width', 'cm', 100) }}
+  {% if not settings %}{{ field('T0', '初始體溫', 'Initial temperature', '°C') }}{% endif %}
+{% endmacro %}
+<!doctype html>
+<html lang="zh-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#12372b">
+  <meta name="description" content="探索睡袋保溫、風速與氣溫如何影響 12 小時熱傳模型。An interactive alpine heat transfer simulator.">
+  <title>山野低溫模擬 · Hypothermia</title>
+  <link rel="icon" href="/static/images/mark.svg">
+  <link rel="preload" href="/static/images/alpine.webp" as="image">
+  <link rel="stylesheet" href="/static/hypothermia.css">
+  <script type="module" src="/static/js/app.js"></script>
+</head>
+<body data-weather="{{ 'on' if weather_enabled else 'off' }}">
+  {{ symbols() }}
+  <header>
+    <div class="wrap top">
+      <a href="#simulate" class="brand">
+        <svg viewBox="0 0 48 30" fill="currentColor" aria-hidden="true"><path d="M1 28 15 10l3.5 4.8L27 1l20 27-16-12 1.5 5.5-6-7.5L17 25l1-6-3-2Z"/></svg>
+        Hypothermia
+      </a>
+      <nav>
+        <a href="#simulate">{{ icon('peak') }}{{ tr('模擬', 'Simulate') }}</a>
+        <a href="#history">{{ icon('clock') }}{{ tr('紀錄', 'History') }}</a>
+        <a href="#settings">{{ icon('sliders') }}{{ tr('設定', 'Settings') }}</a>
+      </nav>
+      <label class="language">
+        <select id="language" aria-label="語言 / Language">
+          <option value="zh-TW">繁中</option>
+          <option value="en">EN</option>
+        </select>{{ icon('down') }}
+      </label>
+    </div>
+  </header>
+  <noscript>請啟用 JavaScript 以執行模擬。Enable JavaScript to use the simulator.</noscript>
+  <main>
+    <div id="lab">
+      <section class="hero">
+        <div class="wrap hero-content">
+          <div>
+            <p class="eyebrow">Alpine Thermal Lab</p>
+            <h1 id="title" tabindex="-1">山野低溫模擬</h1>
           </div>
-
-          <!-- 睡袋參數 -->
-          <div class="row">
-            <label><span data-i18n="sleep-bag-thickness">預設睡袋厚度</span>
-              <select id="bagPreset" data-i18n="sleep-bag-thickness-option">
-         <option value="" data-i18n="please-select">— 請選擇 —</option>
-                <option data-t="0.02" data-k="0.06" data-i18n="light">輕薄｜2 cm</option>
-                <option data-t="0.05" data-k="0.06" data-i18n="medium">中厚｜5 cm</option>
-                <option data-t="0.08" data-k="0.06" data-i18n="thick">加厚｜8 cm</option>
-                <option value="custom" data-i18n="custom">自訂</option>
-              </select>
-            </label>
-            <label><span data-i18n="sleep-bag-thickness-input">睡袋厚度 T (m)</span>
-              <input id="Tbag" name="Tbag" type="number" step="0.0001" required>
-            </label>
-            <label><span data-i18n="thermal-conductivity">導熱係數 k (W/m·K)</span>
-              <input id="kbag" name="kbag" type="number" step="0.0001" required>
-            </label>
-            <label><span data-i18n="emissivity">外放射率 ε</span>
-              <input name="epsi" type="number" step="0.01" min="0.7" max="1" value="0.9">
-            </label>
+          <div class="conditions">
+            <span class="location">{{ icon('pin') }}<span id="place"></span><small id="sample">{{ tr('範例', 'Demo') }}</small></span>
+            <span>{{ icon('thermo') }}<b id="temperature"></b></span>
+            <span>{{ icon('wind') }}<b id="wind"></b></span>
           </div>
-
-          <button type="submit" class="primary"><span data-i18n="start-calculation">開始計算</span></button>
-          <p id="msg" class="msg"></p>
+        </div>
+      </section>
+      <div class="wrap workspace">
+        <form class="panel" id="simulation" method="post" novalidate>
+          <div class="columns">
+            <div class="parameters">
+              <section>
+                <button type="button" class="fold" aria-expanded="false" aria-controls="personal">
+                  {{ icon('person') }}{{ tr('個人資料', 'Body') }}<small id="person-summary"></small>{{ icon('down') }}
+                </button>
+                <h2>{{ icon('person') }}{{ tr('個人資料', 'Body parameters') }}</h2>
+                <div class="fields" id="personal">{{ body_fields() }}</div>
+              </section>
+              <section>
+                <button type="button" class="fold" aria-expanded="false" aria-controls="environment locate">
+                  {{ icon('weather') }}{{ tr('環境條件', 'Conditions') }}<small id="weather-summary"></small>{{ icon('down') }}
+                </button>
+                <div class="row">
+                  <h2>{{ icon('weather') }}{{ tr('環境條件', 'Conditions') }}</h2>
+                  <button type="button" id="locate" class="link">{{ icon('locate') }}{{ tr('取得附近天氣', 'Local weather') }}</button>
+                </div>
+                <div class="fields" id="environment">
+                  {{ field('Tenv_C', '環境溫度', 'Air temperature', '°C', initial=-8) }}
+                  {{ field('Vwind', '風速', 'Wind speed', 'm/s', initial=3) }}
+                </div>
+                <p id="station" role="status" class="hint" hidden></p>
+              </section>
+            </div>
+            <section class="bag">
+              <h2>{{ icon('bag') }}{{ tr('睡袋設定', 'Sleeping bag') }}</h2>
+              <div class="studio" aria-hidden="true">
+                <img src="/static/images/sleeping-bag.webp" width="1050" height="525" alt="">
+                <div class="measure"><b id="dimension">5 cm</b><svg viewBox="0 0 85 42">
+                  <path d="M0 1H48L82 36" fill="none" stroke="currentColor" stroke-width="1.6"/>
+                  <circle cx="81" cy="35" r="4" fill="currentColor" stroke="white" stroke-width="1.5"/>
+                </svg></div>
+              </div>
+              <fieldset>
+                <legend>{{ tr('填充厚度', 'Insulation thickness') }}</legend>
+                <div id="choices" class="segments">
+                  {% for n in [2, 5, 8] %}
+                    <button type="button" data-cm="{{ n }}" aria-pressed="{{ 'true' if n == 5 else 'false' }}">{{ n }} cm</button>
+                  {% endfor %}
+                  <button type="button" data-cm="" aria-pressed="false">{{ tr('自訂', 'Custom') }}</button>
+                </div>
+                <div id="custom" hidden>{{ field('Tbag', '自訂厚度', 'Custom thickness', 'cm', 100) }}</div>
+              </fieldset>
+              <details id="advanced">
+                <summary>{{ icon('sliders') }}{{ tr('進階參數', 'Material properties') }}{{ icon('down') }}</summary>
+                <div class="fields">
+                  {{ field('kbag', '熱傳導係數', 'Conductivity', 'W/(m·K)') }}
+                  {{ field('epsi', '表面放射率', 'Emissivity', '') }}
+                </div>
+              </details>
+            </section>
+          </div>
+          <p class="error" id="error" role="alert" hidden></p>
+          <button id="run" class="primary"><span id="action"></span>{{ icon('arrow') }}</button>
         </form>
-      </div>
-    </div>
-
-    <!-- 歷史紀錄頁面 -->
-    <div id="timelineView" class="view">
-      <div class="hypo-wrapper">
-        <div class="card">
-          <h2><span data-i18n="history-records">歷史紀錄</span></h2>
-          <button id="clearHistory" class="secondary"><span data-i18n="clear-all">清除全部</span></button>
-          <!-- 新增：匯出 CSV -->
-          <button id="exportCsv" class="secondary">
-            <span data-i18n="export-csv">匯出 CSV</span>
-          </button>
-          <!-- 新增：分享 -->
-          <button id="shareHistory" class="secondary">
-            <span data-i18n="share-history">分享</span>
-          </button>
-
-          <ul id="historyList"></ul>
-        </div>
-      </div>
-    </div>
-
-    <!-- 設定頁面 -->
-    <div id="settingsView" class="view">
-      <div class="hypo-wrapper">
-        <div class="card">
-        <label><span data-i18n="language">語言 / Language</span>
-        <select id="setting-lang">
-            <option value="zh-TW">中文</option>
-            <option value="en">English</option>
-        </select>
-        </label>
-        
-          <br/>
-          <hr/>
-          <br/>
-
-          <h2><span data-i18n="theme-settings">主題色設定</span></h2>
-          <label><span data-i18n="background-start">背景漸層開始色</span>
-            <input type="color" id="setting-bg-start">
-          </label>
-          <label><span data-i18n="background-end">背景漸層結束色</span>
-            <input type="color" id="setting-bg-end">
-          </label>
-          <label><span data-i18n="primary-color">主色 (按鈕、文字)</span>
-            <input type="color" id="setting-primary">
-          </label>
-
-          <br/>
-          <hr/>
-          <br/>
-
-          <h2><span data-i18n="personal-info">個人基本資料</span></h2>
+        <section class="panel results" id="results" hidden>
           <div class="row">
-            <label><span data-i18n="height">身高 (cm)</span>
-              <input type="number" id="setting-M" step="0.1" min="0">
-            </label>
-            <label><span data-i18n="weight">體重 (kg)</span>
-              <input type="number" id="setting-Wkg" step="0.1" min="0">
-            </label>
-            <label><span data-i18n="shoulder-width">肩寬 (m)</span>
-              <input type="number" id="setting-Wshould" step="0.01" min="0">
-            </label>
+            <h2>{{ icon('wave') }}{{ tr('12 小時溫度趨勢', '12-hour trend') }}</h2>
+            <button type="button" class="link" id="png">{{ icon('download') }} PNG</button>
           </div>
-
-          <button id="saveSettings" class="primary"><span data-i18n="save-settings">儲存設定</span></button>
-          <button id="resetSettings" class="secondary"><span data-i18n="reset-settings">還原預設</span></button>
+          <p id="stale" role="status" hidden>{{ tr('設定已變更。重新模擬以更新圖表。', 'Inputs changed. Run again to update the chart.') }}</p>
+          <div id="chart"></div>
+          <dl class="stats">
+            <div><dt>{{ tr('12 小時後', 'After 12 h') }}</dt><dd id="end"></dd></div>
+            <div><dt>{{ tr('溫度變化', 'Change') }}</dt><dd id="delta"></dd></div>
+            <div><dt>{{ tr('首次 ≤ 35 °C', 'First ≤ 35 °C') }}</dt><dd id="crossing"></dd></div>
+          </dl>
+          <p class="result-note">{{ tr('熱傳教學模型，無法推估個人體溫或安全時數。', 'Educational model only. It cannot predict core temperature or safe exposure time.') }}</p>
+          <div class="row exports">
+            <a href="#simulate" class="link">{{ tr('返回模擬', 'Back to inputs') }}</a>
+            <button type="button" class="link" id="hourly">{{ icon('download') }}{{ tr('逐時資料 CSV', 'Hourly CSV') }}</button>
+          </div>
+        </section>
+      </div>
+      <p class="note wrap">{{ icon('info') }}{{ tr('僅供熱傳教學，無法預測個人體溫或判定安全時數。', 'For heat transfer education only. This model cannot predict core temperature or safe exposure time.') }}</p>
+    </div>
+    <section class="wrap subpage" id="history" hidden>
+      <p class="eyebrow">Thermal Lab / 01</p>
+      <h1 tabindex="-1">{{ tr('模擬紀錄', 'Simulation history') }}</h1>
+      <p class="hint">{{ tr('本機保留最近 20 筆。舊版紀錄僅保留輸入值，請重新模擬。', 'The latest 20 runs stay on this device. Rerun older inputs to get updated results.') }}</p>
+      <div class="panel">
+        <div class="row tools">
+          <button id="csv" class="link">{{ icon('download') }} CSV</button>
+          <button id="share" class="link">{{ icon('share') }}{{ tr('分享最新一筆', 'Share latest') }}</button>
+          <button id="clear" class="link danger">{{ icon('trash') }}{{ tr('清空', 'Clear') }}</button>
+        </div>
+        <div id="records"></div>
+        <div id="empty">
+          {{ icon('clock') }}<p>{{ tr('完成第一次模擬後，就能在這裡比較紀錄。', 'Run a simulation to compare results here.') }}</p>
+          <a href="#simulate" class="link">{{ tr('前往模擬', 'Set up a run') }}{{ icon('arrow') }}</a>
         </div>
       </div>
-    </div>
-
-    <!-- 結果彈窗 -->
-    <div class="overlay-card" id="resultCard">
-      <div class="modal">
-        <div id="humanTempVis" style="width:110px;margin:0 auto 10px;"></div>
-        <canvas id="tempChart"></canvas>
-        <div id="summary"></div>
-        <button id="reInput" class="secondary"><span data-i18n="re-input">重新輸入</span></button>
-        <button id="savePng" class="secondary hidden"><span data-i18n="export-png">匯出 PNG</span></button>
-      </div>
-    </div>
+    </section>
+    <section class="wrap subpage" id="settings" hidden>
+      <p class="eyebrow">Thermal Lab / 02</p>
+      <h1 tabindex="-1">{{ tr('偏好設定', 'Preferences') }}</h1>
+      <p class="hint">{{ tr('設定只會儲存在這台裝置。儲存後會套用至目前的模擬。', 'Preferences stay on this device and apply to the current simulation.') }}</p>
+      <form id="preferences" class="panel" method="post" novalidate>
+        <h2>{{ icon('person') }}{{ tr('預設個人資料', 'Default body parameters') }}</h2>
+        <div class="fields">{{ body_fields(true) }}</div>
+        <h2>{{ icon('sliders') }}{{ tr('介面色彩', 'Interface colors') }}</h2>
+        <div class="fields">
+          <label>{{ tr('主色', 'Accent') }}<input type="color" name="--primary" value="#164734"></label>
+          <label>{{ tr('背景上方', 'Background top') }}<input type="color" name="--bg-start" value="#f5f3eb"></label>
+          <label>{{ tr('背景下方', 'Background bottom') }}<input type="color" name="--bg-end" value="#eeebe2"></label>
+        </div>
+        <div class="row">
+          <button type="button" id="reset-preferences" class="link">{{ tr('恢復預設', 'Restore defaults') }}</button>
+          <button class="primary">{{ tr('儲存設定', 'Save preferences') }}</button>
+        </div>
+      </form>
+    </section>
   </main>
-  
-    <div class="copyright">
-    © 2025 Jonathan Peng
-  </div>
-
-  <!-- 底部導航 -->
-  <nav class="bottom-nav">
-    <button class="active" data-view="formView"><span class="material-icons">home</span></button>
-    <button data-view="timelineView"><span class="material-icons">timeline</span></button>
-    <button data-view="settingsView"><span class="material-icons">settings</span></button>
-  </nav>
-
-  <!-- 新增：桌面專用導航列（放在 .app-shell 裡 .bottom-nav 之後） -->
-<nav class="desktop-nav">
-  <button class="active" data-view="formView">
-    <span class="material-icons">home</span>
-    <span>輸入</span>
-  </button>
-  <button data-view="timelineView">
-    <span class="material-icons">timeline</span>
-    <span>紀錄</span>
-  </button>
-  <button data-view="settingsView">
-    <span class="material-icons">settings</span>
-    <span>設定</span>
-  </button>
-</nav>
-
-</div>
-
-<!-- Chart.js + Plugin + 互動腳本 -->
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1"></script>
-<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@1.4.0"></script>
-<script src="{{ url_for('static', filename='hypothermia.js') }}"></script>
-{% endblock %}
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

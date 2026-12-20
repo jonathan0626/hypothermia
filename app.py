@@ -1,62 +1,80 @@
-from flask import Flask, render_template, request, jsonify
-import math, datetime
+"""HTTP adapter. The thermal model and weather client are independent of Flask."""
 
-app = Flask(__name__, static_folder="static", template_folder="templates")
+import os
 
-# 核心計算函數
-def predict_hypothermia(M, Wkg, Wshould, Tbag, kbag, epsi, T0, Tenv_C, Vwind, start_dt):
-    rho, c = 1000, 3500
-    sigma = 5.670374419e-8
-    r1, r2 = Wshould / 2, Wshould / 2 + Tbag
-    Vhuman = math.pi * r1**2 * M
-    C_human = rho * Vhuman * c
-    BSA = 0.007184 * (100*M)**0.725 * Wkg**0.425
-    Pgen = 58.2 * BSA
-    R_cond = math.log(r2 / r1) / (2 * math.pi * M * kbag)
+from flask import Flask, jsonify, render_template, request
+from werkzeug.exceptions import BadRequest
 
-    if Vwind <= 0:
-        h_conv = 0
-    else:
-        h_conv = 10.45 - Vwind + 10 * math.sqrt(Vwind)
+from thermal.model import INPUTS, ValidationError, simulate
+from thermal.weather import WeatherError, WeatherService
 
-    TenvK = Tenv_C + 273.15
-    T0K = T0 + 273.15
-    h_rad = 4 * epsi * sigma * ((T0K + TenvK) / 2) ** 3
 
-    temps, times = [], []
-    T = T0K
-    t_loss = None
-    for hour in range(0, 13):  # 預測 12 小時
-        q_loss = (T - TenvK) * (1/(R_cond) + h_conv + h_rad) * BSA
-        dT = (Pgen - q_loss) / C_human * 3600
-        T += dT
-        temps.append(round(T - 273.15, 2))
-        times.append(hour)
-        if T < 35 and t_loss is None:
-            t_loss = hour
-    flag8 = (t_loss is None or t_loss > 8)
-    return {"temps": temps, "times": times, "flag8": flag8, "t_loss": t_loss}
+def create_app(config=None, *, weather_service=None):
+    app = Flask(__name__)
+    app.config.from_mapping(MAX_CONTENT_LENGTH=8192, CWA_API_KEY=os.getenv("CWA_API_KEY", ""))
+    if config:
+        app.config.update(config)
+    key = app.config["CWA_API_KEY"].strip()
+    weather = weather_service if weather_service is not None else WeatherService(key)
 
-@app.route("/")
-def index():
-    return render_template("hypothermia.html")
+    @app.after_request
+    def headers(response):
+        response.headers.update({
+            "Content-Security-Policy": (
+                "default-src 'self'; object-src 'none'; base-uri 'none'; "
+                "frame-ancestors 'none'; form-action 'none'; img-src 'self' blob: data:; "
+                "style-src 'self' 'unsafe-inline'"
+            ),
+            "X-Content-Type-Options": "nosniff",
+            "Permissions-Policy": "geolocation=(self)",
+            "Referrer-Policy": "no-referrer",
+        })
+        if request.method == "POST":
+            response.headers["Cache-Control"] = "no-store"
+        return response
 
-@app.route("/predict_hypo", methods=["POST"])
-def predict():
-    data = request.json
-    result = predict_hypothermia(
-        M=data.get("M", 1.7),
-        Wkg=data.get("Wkg", 65),
-        Wshould=data.get("Wshould", 0.4),
-        Tbag=data.get("Tbag", 0.05),
-        kbag=data.get("kbag", 0.06),
-        epsi=data.get("epsi", 0.9),
-        T0=data.get("T0", 37),
-        Tenv_C=data.get("Tenv_C", 10),
-        Vwind=data.get("Vwind", 0),
-        start_dt=datetime.datetime.now()
-    )
-    return jsonify(result)
+    @app.errorhandler(413)
+    def too_large(_):
+        return jsonify(error="payload_too_large"), 413
+
+    @app.before_request
+    def require_json():
+        if request.method == "POST" and request.endpoint in ("predict", "observation"):
+            if not request.is_json:
+                return jsonify(error="json_required"), 415
+            try:
+                request.get_json()  # Flask caches the parsed value for the view.
+            except (BadRequest, RecursionError):
+                return jsonify(error="invalid_json"), 400
+
+    @app.get("/")
+    def index():
+        return render_template(
+            "hypothermia.html", inputs=INPUTS, weather_enabled=bool(key)
+        )
+
+    @app.post("/predict_hypo")
+    def predict():
+        try:
+            return jsonify(simulate(request.get_json()))
+        except ValidationError as error:
+            return jsonify(error="invalid_input", field=error.field), 400
+
+    @app.post("/api/weather")
+    def observation():
+        data = request.get_json()
+        if not isinstance(data, dict) or data.keys() != {"lat", "lon"}:
+            return jsonify(error="invalid_location"), 400
+        try:
+            return jsonify(weather.nearest(data["lat"], data["lon"]))
+        except WeatherError as error:
+            status = {"invalid_location": 400, "unconfigured": 503, "no_station": 404}
+            return jsonify(error=error.code), status.get(error.code, 502)
+
+    return app
+
+
+app = create_app()
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(host="127.0.0.1", debug=False)

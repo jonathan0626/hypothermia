@@ -1,0 +1,145 @@
+import { drawChart } from "./chart.js";
+import { applyInputs, initParameters, readInputs } from "./parameters.js";
+import { initRecords, remember, renderHistory } from "./records.js";
+import { byId, downloadCSV, language, notify, post, readSetting, saveSetting, t, translate, validate } from "./ui.js";
+import { conditions, displayConditions, initWeather, manualWeather } from "./weather.js";
+
+const form = byId("simulation");
+let snapshot;
+let chart;
+let revision = 0;
+
+function view() {
+  const name = location.hash.slice(1);
+  if (name === "results" && snapshot) return name;
+  return ["settings", "history"].includes(name) ? name : "simulate";
+}
+
+function summaries() {
+  const value = (key) => form.elements[key].value || "—";
+  byId("person-summary").textContent = value("M") + " cm · " + value("Wkg") + " kg";
+  byId("weather-summary").textContent = value("Tenv_C") + " °C · " + value("Vwind") + " m/s";
+}
+
+function onEdit() {
+  revision++;
+  summaries();
+  byId("error").hidden = true;
+  refreshConditions();
+}
+
+function refreshConditions() {
+  const showingResult = view() === "results";
+  displayConditions(showingResult ? snapshot.conditions : conditions());
+  if (!showingResult) return;
+  const input = readInputs();
+  byId("stale").hidden = Object.keys(input).every((key) => input[key] === snapshot.input[key]);
+}
+
+function duration(hours) {
+  if (hours === null) return t("未達", "Not reached");
+  if (hours === 0) return "0 h";
+  const minutes = Math.round(hours * 60);
+  if (!minutes) return "< 1 min";
+  const h = Math.floor(minutes / 60), m = minutes % 60;
+  return [h ? `${h} h` : "", m ? `${m} min` : ""].filter(Boolean).join(" ");
+}
+
+function showResults() {
+  const { result } = snapshot;
+  const last = result.temps.at(-1);
+  const delta = last - result.temps[0];
+  byId("end").textContent = `${last.toFixed(2)} °C`;
+  byId("delta").textContent = `${delta > 0 ? "+" : ""}${delta.toFixed(2)} °C`;
+  byId("crossing").textContent = duration(result.t_loss);
+  chart = drawChart(byId("chart"), result, language());
+  refreshConditions();
+}
+
+function render(moveFocus = true) {
+  const page = view();
+  const results = page === "results";
+  const lab = results || page === "simulate";
+  summaries();
+  byId("lab").hidden = !lab;
+  byId("history").hidden = page !== "history";
+  byId("settings").hidden = page !== "settings";
+  byId("results").hidden = !results;
+  document.body.classList.toggle("dark", results);
+  for (const link of document.querySelectorAll("nav a")) {
+    if (link.hash === `#${lab ? "simulate" : page}`) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  chart?.destroy();
+  chart = null;
+  byId("title").textContent = results ? t("溫度變化模擬", "Thermal response") : t("山野低溫模擬", "Alpine thermal simulator");
+  byId("action").textContent = results ? t("重新模擬", "Run again") : t("開始模擬", "Run simulation");
+  if (page === "history") renderHistory();
+  if (results) showResults();
+  else if (lab) displayConditions(conditions());
+  const heading = lab ? byId("title") : byId(page).querySelector("h1");
+  document.title = `${heading.textContent} · Hypothermia`;
+  if (moveFocus) {
+    heading.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }
+}
+
+form.onsubmit = async (event) => {
+  event.preventDefault();
+  if (byId("run").disabled || !validate(form)) return;
+  const input = readInputs();
+  const submitted = conditions();
+  const token = revision;
+  byId("error").hidden = true;
+  byId("run").disabled = true;
+  try {
+    const result = await post("/predict_hypo", input);
+    if (token !== revision) return;
+    snapshot = { input, conditions: submitted, result };
+    remember(input, result);
+    if (location.hash === "#results") render();
+    else location.hash = "results";
+  } catch {
+    if (token !== revision) return;
+    byId("error").textContent = t("模擬失敗，請確認數值與伺服器連線後再試。", "Simulation failed. Check inputs and server connection, then try again.");
+    byId("error").hidden = false;
+  } finally {
+    byId("run").disabled = false;
+  }
+};
+
+byId("png").onclick = async () => {
+  try {
+    await chart.download();
+  } catch {
+    notify(t("圖表下載失敗，請改用 CSV。", "Chart download failed. Try the CSV export."));
+  }
+};
+
+byId("hourly").onclick = () => {
+  const { times, temps } = snapshot.result;
+  const rows = times.map((hour, i) => `${hour},${temps[i].toFixed(4)}`);
+  downloadCSV("hypothermia-12h.csv", ["hours,temperature_c", ...rows].join("\r\n"));
+};
+
+byId("language").onchange = ({ target }) => {
+  translate(target.value);
+  saveSetting("hypoLanguage", language());
+  render(false);
+};
+
+translate(readSetting("hypoLanguage"));
+initParameters(onEdit);
+initWeather(onEdit);
+initRecords((input) => {
+  applyInputs(input);
+  manualWeather();
+  onEdit();
+  location.hash = "simulate";
+});
+window.addEventListener("hashchange", () => {
+  revision++;
+  render();
+});
+render(false);
