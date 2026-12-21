@@ -1,12 +1,13 @@
 import test, { beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { historyCSV, readHistory, writeHistory } from "../static/js/history.js";
+import { createHistory, historyCSV, readHistory, writeHistory } from "../static/js/history.js";
 
 const input = {
   M: 1.7, Wkg: 65, Wshould: 0.4, Tbag: 0.05, kbag: 0.06,
   epsi: 0.9, T0: 37, Tenv_C: -3, Vwind: 0,
 };
 const run = (id) => ({ id, input: { ...input }, end: 33.5, crossing: 6.25 });
+const result = { temps: [37, 33.5], t_loss: 6.25 };
 const key = "hypoHistory";
 const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
 let store;
@@ -122,4 +123,66 @@ test("quota failures or blocked storage never break callers", () => {
   assert.equal(writeHistory([run(1)]), false);
   assert.equal(writeHistory([]), false);
   assert.equal(historyCSV([run(1)]).split("\r\n").length, 2);
+});
+
+test("stale tabs cannot overwrite new records or resurrect deletions", () => {
+  writeHistory([run(1), run(2)]);
+  const first = createHistory();
+  const second = createHistory();
+  assert.equal(first.remove(first.entries[0]), true);
+  assert.equal(second.add(input, result), true);
+  const [added] = second.entries;
+  assert.deepEqual(readHistory(), [added, run(1)]);
+  assert.equal(first.remove(first.entries[0]), true);
+  assert.deepEqual(readHistory(), [added]);
+  assert.equal(first.clear(), true);
+  assert.equal(second.add(input, result), true);
+  assert.equal(readHistory().length, 1);
+});
+
+test("a coarse clock still produces distinct IDs and keeps the latest 20 runs", (t) => {
+  t.mock.method(Date, "now", () => 100);
+  const history = createHistory();
+  for (let i = 0; i < 25; i++) {
+    assert.equal(history.add({ ...input, Vwind: i }, result), true);
+  }
+  assert.deepEqual(history.entries, readHistory());
+  assert.deepEqual(history.entries.map(row => row.input.Vwind), Array.from({ length: 20 }, (_, i) => 24 - i));
+  assert.equal(historyCSV(history.entries).split("\r\n").length, 21);
+});
+
+test("quota failures keep local runs exportable across updates without saving them later", (t) => {
+  t.mock.method(Date, "now", () => 100);
+  const history = createHistory();
+  const write = localStorage.setItem;
+  localStorage.setItem = () => { throw new Error("quota exceeded"); };
+  assert.equal(history.add(input, result), false);
+  const [local] = history.entries;
+  assert.equal(local.temporary, true);
+  localStorage.setItem = write;
+  writeHistory([run(100)]);
+  history.refresh();
+  assert.equal(history.entries.length, 2);
+  assert.equal(historyCSV(history.entries).split("\r\n").length, 3);
+  assert.equal(history.add({ ...input, Vwind: 10 }, result), true);
+  assert.equal(history.entries.length, 3);
+  assert.equal(readHistory().length, 2);
+  assert.equal(history.remove(local), true);
+  assert.deepEqual(history.entries, readHistory());
+});
+
+test("storage failures preserve prior saves and keep failed deletions visible", () => {
+  writeHistory([run(1)]);
+  const history = createHistory();
+  localStorage.removeItem = () => { throw new Error("storage disabled"); };
+  assert.equal(history.remove(history.entries[0]), false);
+  assert.equal(history.clear(), false);
+  assert.deepEqual(history.entries, [run(1)]);
+  const raw = store.get(key);
+  localStorage.getItem = () => { throw new Error("read blocked"); };
+  assert.equal(history.add(input, result), false);
+  assert.equal(history.entries.length, 2);
+  assert.equal(history.remove(history.entries[1]), false);
+  assert.equal(history.clear(), false);
+  assert.equal(store.get(key), raw);
 });

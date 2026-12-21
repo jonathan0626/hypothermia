@@ -206,6 +206,73 @@ async function scenario(browser, url, width, height, name) {
   console.log(`${name} (${width} × ${height}) passed`);
 }
 
+async function checkHistory(browser, url) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
+  const first = await context.newPage();
+  const second = await context.newPage();
+  const history = "#history .record";
+  context.setDefaultTimeout(6000);
+  try {
+    // Reproduce two tabs finishing in the same millisecond with one tab's
+    // storage event delayed. Both commits must survive in the CSV and after reload.
+    await first.addInitScript(() => {
+      window.addEventListener("storage", event => event.stopImmediatePropagation());
+    });
+    for (const page of [first, second]) {
+      await page.clock.setFixedTime(new Date("2026-05-04T12:00:00Z"));
+      await page.goto(url);
+    }
+    await second.locator("#run").click();
+    await second.locator("#chart svg").waitFor();
+    await first.locator("[data-cm='8']").click();
+    await first.locator("#run").click();
+    await first.locator("#chart svg").waitFor();
+    await first.locator("nav a[href='#history']").click();
+    await first.waitForSelector(history);
+    assert.equal(await first.locator(history).count(), 2);
+    const csv = first.waitForEvent("download");
+    await first.locator("#csv").click();
+    const rows = fs.readFileSync(await (await csv).path(), "utf8").trim().split("\r\n").slice(1);
+    assert.deepEqual(rows.map(line => line.split(",")[4]), ["0.08", "0.05"]);
+    await first.reload();
+    await first.waitForSelector(history);
+    assert.equal(await first.locator(history).count(), 2);
+
+    // A rejected deletion must leave the original row in view so it can be retried.
+    await first.evaluate(() => {
+      Storage.prototype.setItem = () => { throw new DOMException("Full", "QuotaExceededError"); };
+    });
+    await first.locator(history + " .danger").first().click();
+    await first.locator("#toast").waitFor();
+    assert.equal(await first.locator(history).count(), 2);
+    await first.reload();
+    await first.locator(history + " .danger").first().click();
+    await first.waitForFunction(() => document.querySelectorAll(".record").length === 1);
+    await second.locator("nav a[href='#history']").click();
+    await second.waitForFunction(() => document.querySelectorAll(".record").length === 1);
+    assert.match(await second.locator(history).textContent(), /5 cm/);
+    await checkFit(second);
+
+    // Run two more simulations concurrently in the same browser profile.
+    await Promise.all([first, second].map(async (page, i) => {
+      await page.locator("nav a[href='#simulate']").click();
+      await page.locator(i ? "[data-cm='2']" : "[data-cm='8']").click();
+      await page.locator("#run").click();
+      await page.locator("#chart svg").waitFor();
+    }));
+    await first.locator("nav a[href='#history']").click();
+    await first.waitForSelector(history);
+    await first.reload();
+    await first.waitForSelector(history);
+    const summaries = await first.locator(history + " div > p").allTextContents();
+    assert.equal(summaries.length, 3);
+    for (const size of [2, 5, 8]) assert.ok(summaries.some(text => text.endsWith(size + " cm")));
+  } finally {
+    await context.close();
+  }
+  console.log("Cross-tab history, CSV, reload and failed deletion passed");
+}
+
 async function checkWeather(browser, url) {
   // Simulate a configured service without sending coordinates off loopback.
   const page = await browser.newPage({
@@ -263,6 +330,7 @@ async function main() {
     const port = Number((await Promise.race([ready, exited]))[0]);
     assert.ok(port > 0);
     browser = await chromium.launch({ headless: true });
+    await checkHistory(browser, `http://127.0.0.1:${port}/`);
     for (const size of [[1440, 920, "desktop"], [390, 844, "mobile"], [320, 680, "compact"],
       [360, 740, "small"], [430, 932, "large"], [820, 1050, "tablet"]]) {
       await scenario(browser, `http://127.0.0.1:${port}/`, ...size);

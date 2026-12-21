@@ -1,17 +1,37 @@
-import { historyCSV, readHistory, writeHistory } from "./history.js";
+import { createHistory, HISTORY_KEY, historyCSV } from "./history.js";
 import { byId, downloadCSV, language, notify, storageWarning, t } from "./ui.js";
 
-let history = readHistory();
+const runs = createHistory();
 let restoreInputs;
 
-function save(entries) {
-  history = entries;
-  if (!writeHistory(history)) storageWarning();
+// Keep the read and write in one critical section across tabs. On browsers
+// without Web Locks, each operation still reloads storage before writing.
+async function update(change) {
+  let started = false;
+  try {
+    if (navigator.locks) {
+      return await navigator.locks.request(HISTORY_KEY, () => {
+        started = true;
+        return change();
+      });
+    }
+  } catch (error) {
+    if (started) throw error;
+    // The browser can deny access to locks along with local storage.
+  }
+  return change();
 }
 
-export function remember(input, result) {
-  const entry = { id: Date.now(), input, end: result.temps.at(-1), crossing: result.t_loss };
-  save([entry, ...history].slice(0, 20));
+export async function remember(input, result) {
+  if (!await update(() => runs.add(input, result))) storageWarning();
+  if (!byId("history").hidden) renderHistory();
+}
+
+async function erase(change) {
+  if (!await update(change)) {
+    notify(t("無法刪除裝置上的紀錄，請稍後再試。", "Could not delete saved runs. Try again."));
+  }
+  if (!byId("history").hidden) renderHistory();
 }
 
 function summary({ input }) {
@@ -44,29 +64,30 @@ function element(name, text, css) {
 }
 
 export function renderHistory() {
+  const history = runs.entries;
   byId("empty").hidden = history.length > 0;
   document.querySelector(".tools").hidden = !history.length;
   byId("records").replaceChildren(...history.map((record) => {
     const row = element("div", "", "record");
     const values = element("div", "");
     const stamp = new Date(record.id).toLocaleString(language(), { dateStyle: "medium", timeStyle: "short" });
-    values.append(element("p", summary(record)), element("time", stamp), detailsFor(record));
+    const status = record.temporary ? t(" · 僅此分頁", " · This tab only") : "";
+    values.append(element("p", summary(record)), element("time", stamp + status), detailsFor(record));
     const load = element("button", t("套用", "Load"), "link");
     load.onclick = () => restoreInputs(record.input);
     const remove = element("button", t("刪除", "Delete"), "link danger");
-    remove.onclick = () => {
-      save(history.filter((r) => r !== record));
-      renderHistory();
-    };
+    remove.onclick = () => erase(() => runs.remove(record));
     row.append(values, element("strong", ending(record)), load, remove);
     return row;
   }));
 }
 
 async function shareSummary() {
+  const [latest] = runs.entries;
+  if (!latest) return;
   const text = [
     t("熱傳模擬 · 僅供教學", "Heat transfer simulation · Educational use only"),
-    `${summary(history[0])}  |  ${ending(history[0])}`,
+    `${summary(latest)}  |  ${ending(latest)}`,
   ].join("\n");
   try {
     if (navigator.share) await navigator.share({ title: "Hypothermia", text });
@@ -82,16 +103,14 @@ async function shareSummary() {
 export function initRecords(restore) {
   restoreInputs = restore;
   window.addEventListener("storage", ({ key }) => {
-    if (key === "hypoHistory" || key === null) {
-      history = readHistory();
-      if (!byId("history").hidden) renderHistory();
+    if (key === HISTORY_KEY || key === null) {
+      if (runs.refresh() && !byId("history").hidden) renderHistory();
     }
   });
-  byId("csv").onclick = () => downloadCSV("hypothermia-history.csv", historyCSV(history));
+  byId("csv").onclick = () => downloadCSV("hypothermia-history.csv", historyCSV(runs.entries));
   byId("share").onclick = shareSummary;
   byId("clear").onclick = () => {
     if (!confirm(t("永久刪除這台裝置上的所有模擬紀錄？", "Delete all simulation history on this device?"))) return;
-    save([]);
-    renderHistory();
+    erase(() => runs.clear());
   };
 }
