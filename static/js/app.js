@@ -1,10 +1,13 @@
 import { drawChart } from "./chart.js";
+import { simulate } from "./model.js";
 import { applyInputs, initParameters, readInputs, syncSteppers } from "./parameters.js";
 import { initRecords, remember, renderHistory } from "./records.js";
 import { byId, downloadCSV, language, notify, post, readSetting, saveSetting, t, translate, validate } from "./ui.js";
 import { conditions, displayConditions, initWeather, manualWeather } from "./weather.js";
 
 const form = byId("simulation");
+const demo = byId("thermal-model");
+const model = demo ? JSON.parse(demo.textContent) : null;
 let snapshot;
 let chart;
 let revision = 0;
@@ -105,7 +108,7 @@ form.onsubmit = async (event) => {
   byId("error").hidden = true;
   byId("run").disabled = true;
   try {
-    const result = await post("/predict_hypo", input);
+    const result = model ? simulate(input, model) : await post("/predict_hypo", input);
     if (token !== revision) return;
     await remember(input, result);
     if (token !== revision) return;

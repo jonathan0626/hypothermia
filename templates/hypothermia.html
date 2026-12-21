@@ -1,4 +1,5 @@
 {% from 'icons.html' import symbols, icon %}
+{% set assets = "./static" if demo else "/static" %}
 {% macro tr(zh, en) -%}<span data-en="{{ en }}">{{ zh }}</span>{%- endmacro %}
 {% macro field(key, zh, en, unit, factor=1, initial=none) %}
   {% set spec = inputs[key] %}
@@ -34,14 +35,18 @@
 <html lang="zh-TW">
 <head>
   <meta charset="utf-8">
+  {% if demo %}
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'">
+  <script type="application/json" id="thermal-model">{{ demo|tojson }}</script>
+  {% endif %}
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
   <meta name="theme-color" content="#ffffff">
   <meta name="description" content="探索睡袋保溫、風速與氣溫如何影響 12 小時熱傳模型。An interactive alpine heat transfer simulator.">
   <title>山野低溫模擬 · Hypothermia</title>
-  <link rel="icon" href="/static/images/mark.svg">
-  <link rel="preload" href="/static/images/alpine.webp" as="image">
-  <link rel="stylesheet" href="/static/hypothermia.css">
-  <script type="module" src="/static/js/app.js"></script>
+  <link rel="icon" href="{{ assets }}/images/mark.svg">
+  <link rel="preload" href="{{ assets }}/images/alpine.webp" as="image">
+  <link rel="stylesheet" href="{{ assets }}/hypothermia.css">
+  <script type="module" src="{{ assets }}/js/app.js"></script>
 </head>
 <body data-weather="{{ 'on' if weather_enabled else 'off' }}">
   {{ symbols() }}
@@ -102,7 +107,11 @@
           <section class="climate">
             <div class="row">
               <h2>{{ tr('環境條件', 'Conditions') }}</h2>
+              {% if demo %}
+              <small>{{ tr('手動設定', 'Manual entry') }}</small>
+              {% else %}
               <button type="button" id="locate" class="link">{{ icon('locate') }}{{ tr('附近天氣', 'Local weather') }}</button>
+              {% endif %}
             </div>
             <div class="fields" id="environment">
               {{ stepper('Tenv_C', '氣溫', 'Air temp.', '°C', -8, 'thermo') }}
@@ -115,7 +124,7 @@
               <h2 id="bag-label">{{ tr('睡袋填充厚度', 'Insulation thickness') }}</h2>
               <b id="dimension">5 cm</b>
               <div class="studio" aria-hidden="true">
-                <img src="/static/images/sleeping-bag.webp" width="1050" height="525" alt="">
+                <img src="{{ assets }}/images/sleeping-bag.webp" width="1050" height="525" alt="">
               </div>
             </div>
             <div id="choices" class="segments" role="group" aria-labelledby="bag-label">

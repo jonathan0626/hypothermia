@@ -9,8 +9,14 @@ const path = require("node:path");
 
 const script = `
 from app import create_app
+from flask import send_from_directory
 from werkzeug.serving import make_server
-server = make_server("127.0.0.1", 0, create_app({"CWA_API_KEY": ""}))
+app = create_app({"CWA_API_KEY": ""})
+@app.get("/hypothermia/")
+@app.get("/hypothermia/<path:filename>")
+def pages(filename="index.html"):
+    return send_from_directory("dist",filename)
+server = make_server("127.0.0.1", 0, app)
 print(server.server_port, flush=True)
 server.serve_forever()
 `;
@@ -273,6 +279,60 @@ async function checkHistory(browser, url) {
   console.log("Cross-tab history, CSV, reload and failed deletion passed");
 }
 
+async function checkPages(browser, url, width, height) {
+  const mobile = width < 760;
+  const page = await browser.newPage({
+    viewport:{width,height}, isMobile:mobile, hasTouch:mobile, acceptDownloads:true,
+    serviceWorkers:"block",
+  });
+  page.setDefaultTimeout(6000);
+  const errors = [];
+  page.on("pageerror", error=>errors.push(error.message));
+  page.on("console", msg=>{ if (msg.type()==="error") errors.push(msg.text()); });
+  await page.addInitScript(()=>{
+    window.locationRequests = 0;
+    Object.defineProperty(navigator, "geolocation", {
+      get() { window.locationRequests++; throw new Error("Unexpected geolocation"); }
+    });
+  });
+  await page.route("**/*", route=>{
+    const req = route.request();
+    if (req.method()==="GET" && req.url().startsWith(url)) return route.continue();
+    errors.push("Unexpected request " + req.method() + " " + req.url());
+    return route.abort();
+  });
+  const press = selector => page.locator(selector)[mobile ? "tap" : "click"]();
+  await page.goto(url);
+  assert.equal(await page.locator("#locate").count(),0);
+  assert.ok(await page.locator("#thermal-model").count());
+  await checkFit(page);
+  await press("#run");
+  await page.locator("#chart svg").waitFor();
+  assert.equal(await page.locator("#end").textContent(),"33.87 °C");
+  assert.equal(await page.locator("#crossing").textContent(),"6 h 55 min");
+  await checkDownloads(page);
+  await press("nav a[href='#simulate']");
+  await page.locator("#Tenv_C").fill("-5");
+  await page.locator("#Vwind").fill("0.5");
+  await press("[data-cm='8']");
+  await press("#run");
+  await page.locator("#chart svg").waitFor();
+  assert.equal(await page.locator("#insulation").textContent(),"8 cm");
+  assert.equal(await page.locator("#temperature").textContent(),"-5 °C");
+  assert.equal(await page.locator("#wind").textContent(),"0.5 m/s");
+  assert.ok(await page.locator("#sample").isHidden());
+  await checkFit(page);
+  await press("nav a[href='#history']");
+  await page.locator(".record").first().waitFor();
+  await page.reload();
+  await page.locator(".record").first().waitFor();
+  assert.equal(await page.locator(".record").count(),2);
+  assert.equal(await page.evaluate(()=>window.locationRequests),0);
+  assert.deepEqual(errors,[]);
+  await page.close();
+  console.log("Pages manual runs, local history and downloads passed at "+width+"px");
+}
+
 async function checkWeather(browser, url) {
   // Simulate a configured service without sending coordinates off loopback.
   const page = await browser.newPage({
@@ -330,6 +390,9 @@ async function main() {
     const port = Number((await Promise.race([ready, exited]))[0]);
     assert.ok(port > 0);
     browser = await chromium.launch({ headless: true });
+    for (const [w,h] of [[390,844],[1440,920]]) {
+      await checkPages(browser,`http://127.0.0.1:${port}/hypothermia/`,w,h);
+    }
     await checkHistory(browser, `http://127.0.0.1:${port}/`);
     for (const size of [[1440, 920, "desktop"], [390, 844, "mobile"], [320, 680, "compact"],
       [360, 740, "small"], [430, 932, "large"], [820, 1050, "tablet"]]) {
