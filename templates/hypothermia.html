@@ -13,6 +13,17 @@
     </span>
   </label>
 {% endmacro %}
+{% macro stepper(key, zh, en, unit, initial, symbol) %}
+  <div class="stepper">
+    <button type="button" data-adjust="-1" aria-controls="{{ key }}">−</button>
+    <label for="{{ key }}">
+      <span>{{ icon(symbol) }}{{ tr(zh, en) }} <small>({{ unit }})</small></span>
+      <input type="number" id="{{ key }}" name="{{ key }}" step="any" required data-scale="1"
+        value="{{ initial }}" min="{{ inputs[key].minimum }}" max="{{ inputs[key].maximum }}">
+    </label>
+    <button type="button" data-adjust="1" aria-controls="{{ key }}">+</button>
+  </div>
+{% endmacro %}
 {% macro body_fields(settings=false) %}
   {{ field('M', '身高', 'Height', 'cm', 100) }}
   {{ field('Wkg', '體重', 'Weight', 'kg') }}
@@ -23,8 +34,8 @@
 <html lang="zh-TW">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#12372b">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+  <meta name="theme-color" content="#ffffff">
   <meta name="description" content="探索睡袋保溫、風速與氣溫如何影響 12 小時熱傳模型。An interactive alpine heat transfer simulator.">
   <title>山野低溫模擬 · Hypothermia</title>
   <link rel="icon" href="/static/images/mark.svg">
@@ -37,7 +48,10 @@
   <header>
     <div class="wrap top">
       <a href="#simulate" class="brand">
-        <svg viewBox="0 0 48 30" fill="currentColor" aria-hidden="true"><path d="M1 28 15 10l3.5 4.8L27 1l20 27-16-12 1.5 5.5-6-7.5L17 25l1-6-3-2Z"/></svg>
+        <svg viewBox="0 0 44 32" aria-hidden="true" fill="none">
+          <circle cx="33" cy="8" r="6" fill="#d36732"/>
+          <path d="M2 28 13 12l4 6L24 6l18 22h-7L25 16l-8 12-4-7-5 7Z" fill="currentColor"/>
+        </svg>
         Hypothermia
       </a>
       <nav>
@@ -56,99 +70,87 @@
   <noscript>請啟用 JavaScript 以執行模擬。Enable JavaScript to use the simulator.</noscript>
   <main>
     <div id="lab">
-      <section class="hero">
-        <div class="wrap hero-content">
-          <div>
-            <p class="eyebrow">Alpine Thermal Lab</p>
-            <h1 id="title" tabindex="-1">山野低溫模擬</h1>
-          </div>
+      <section class="hero wrap">
+        <div class="hero-content">
+          <h1 id="title" tabindex="-1">山野低溫模擬</h1>
           <div class="conditions">
             <span class="location">{{ icon('pin') }}<span id="place"></span><small id="sample">{{ tr('範例', 'Demo') }}</small></span>
             <span>{{ icon('thermo') }}<b id="temperature"></b></span>
             <span>{{ icon('wind') }}<b id="wind"></b></span>
+            <span>{{ icon('bag') }}<b id="insulation"></b></span>
           </div>
         </div>
       </section>
       <div class="wrap workspace">
-        <form class="panel" id="simulation" method="post" novalidate>
-          <div class="columns">
-            <div class="parameters">
-              <section>
-                <button type="button" class="fold" aria-expanded="false" aria-controls="personal">
-                  {{ icon('person') }}{{ tr('個人資料', 'Body') }}<small id="person-summary"></small>{{ icon('down') }}
-                </button>
-                <h2>{{ icon('person') }}{{ tr('個人資料', 'Body parameters') }}</h2>
-                <div class="fields" id="personal">{{ body_fields() }}</div>
-              </section>
-              <section>
-                <button type="button" class="fold" aria-expanded="false" aria-controls="environment locate">
-                  {{ icon('weather') }}{{ tr('環境條件', 'Conditions') }}<small id="weather-summary"></small>{{ icon('down') }}
-                </button>
-                <div class="row">
-                  <h2>{{ icon('weather') }}{{ tr('環境條件', 'Conditions') }}</h2>
-                  <button type="button" id="locate" class="link">{{ icon('locate') }}{{ tr('取得附近天氣', 'Local weather') }}</button>
-                </div>
-                <div class="fields" id="environment">
-                  {{ field('Tenv_C', '環境溫度', 'Air temperature', '°C', initial=-8) }}
-                  {{ field('Vwind', '風速', 'Wind speed', 'm/s', initial=3) }}
-                </div>
-                <p id="station" role="status" class="hint" hidden></p>
-              </section>
-            </div>
-            <section class="bag">
-              <h2>{{ icon('bag') }}{{ tr('睡袋設定', 'Sleeping bag') }}</h2>
-              <div class="studio" aria-hidden="true">
-                <img src="/static/images/sleeping-bag.webp" width="1050" height="525" alt="">
-                <div class="measure"><b id="dimension">5 cm</b><svg viewBox="0 0 85 42">
-                  <path d="M0 1H48L82 36" fill="none" stroke="currentColor" stroke-width="1.6"/>
-                  <circle cx="81" cy="35" r="4" fill="currentColor" stroke="white" stroke-width="1.5"/>
-                </svg></div>
-              </div>
-              <fieldset>
-                <legend>{{ tr('填充厚度', 'Insulation thickness') }}</legend>
-                <div id="choices" class="segments">
-                  {% for n in [2, 5, 8] %}
-                    <button type="button" data-cm="{{ n }}" aria-pressed="{{ 'true' if n == 5 else 'false' }}">{{ n }} cm</button>
-                  {% endfor %}
-                  <button type="button" data-cm="" aria-pressed="false">{{ tr('自訂', 'Custom') }}</button>
-                </div>
-                <div id="custom" hidden>{{ field('Tbag', '自訂厚度', 'Custom thickness', 'cm', 100) }}</div>
-              </fieldset>
-              <details id="advanced">
-                <summary>{{ icon('sliders') }}{{ tr('進階參數', 'Material properties') }}{{ icon('down') }}</summary>
-                <div class="fields">
-                  {{ field('kbag', '熱傳導係數', 'Conductivity', 'W/(m·K)') }}
-                  {{ field('epsi', '表面放射率', 'Emissivity', '') }}
-                </div>
-              </details>
-            </section>
-          </div>
-          <p class="error" id="error" role="alert" hidden></p>
-          <button id="run" class="primary"><span id="action"></span>{{ icon('arrow') }}</button>
-        </form>
-        <section class="panel results" id="results" hidden>
-          <div class="row">
-            <h2>{{ icon('wave') }}{{ tr('12 小時溫度趨勢', '12-hour trend') }}</h2>
-            <button type="button" class="link" id="png">{{ icon('download') }} PNG</button>
-          </div>
-          <p id="stale" role="status" hidden>{{ tr('設定已變更。重新模擬以更新圖表。', 'Inputs changed. Run again to update the chart.') }}</p>
-          <div id="chart"></div>
+        <section class="results" id="results" hidden>
           <dl class="stats">
-            <div><dt>{{ tr('12 小時後', 'After 12 h') }}</dt><dd id="end"></dd></div>
+            <div><dt>{{ tr('12 小時後的模型溫度', 'Model at 12 hours') }}</dt><dd id="end"></dd></div>
             <div><dt>{{ tr('溫度變化', 'Change') }}</dt><dd id="delta"></dd></div>
             <div><dt>{{ tr('首次 ≤ 35 °C', 'First ≤ 35 °C') }}</dt><dd id="crossing"></dd></div>
           </dl>
-          <p class="result-note">{{ tr('熱傳教學模型，無法推估個人體溫或安全時數。', 'Educational model only. It cannot predict core temperature or safe exposure time.') }}</p>
-          <div class="row exports">
-            <a href="#simulate" class="link">{{ tr('返回模擬', 'Back to inputs') }}</a>
-            <button type="button" class="link" id="hourly">{{ icon('download') }}{{ tr('逐時資料 CSV', 'Hourly CSV') }}</button>
+          <div class="row chart-tools">
+            <h2>{{ tr('溫度趨勢', 'Temperature') }}</h2>
+            <div class="exports">
+              <button type="button" class="link" id="png">{{ icon('download') }} PNG</button>
+              <button type="button" class="link" id="hourly">{{ icon('download') }} CSV</button>
+            </div>
           </div>
+          <div id="chart"></div>
+          <p class="note">{{ icon('info') }}{{ tr('教學模型無法預測個人體溫或安全時數。', 'This teaching model cannot predict core temperature or safe exposure time.') }}</p>
         </section>
+        <form id="simulation" method="post" novalidate>
+          <section class="climate">
+            <div class="row">
+              <h2>{{ tr('環境條件', 'Conditions') }}</h2>
+              <button type="button" id="locate" class="link">{{ icon('locate') }}{{ tr('附近天氣', 'Local weather') }}</button>
+            </div>
+            <div class="fields" id="environment">
+              {{ stepper('Tenv_C', '氣溫', 'Air temp.', '°C', -8, 'thermo') }}
+              {{ stepper('Vwind', '風速', 'Wind', 'm/s', 3, 'wind') }}
+            </div>
+            <p id="station" role="status" class="hint" hidden></p>
+          </section>
+          <section class="bag">
+            <div class="bag-heading">
+              <h2 id="bag-label">{{ tr('睡袋填充厚度', 'Insulation thickness') }}</h2>
+              <b id="dimension">5 cm</b>
+              <div class="studio" aria-hidden="true">
+                <img src="/static/images/sleeping-bag.webp" width="1050" height="525" alt="">
+              </div>
+            </div>
+            <div id="choices" class="segments" role="group" aria-labelledby="bag-label">
+              {% for n in [2, 5, 8] %}
+                <button type="button" data-cm="{{ n }}" aria-pressed="{{ 'true' if n == 5 else 'false' }}">{{ n }} cm</button>
+              {% endfor %}
+              <button type="button" data-cm="" aria-pressed="false">{{ tr('自訂', 'Custom') }}</button>
+            </div>
+            <div id="custom" hidden>{{ field('Tbag', '自訂厚度', 'Custom thickness', 'cm', 100) }}</div>
+          </section>
+          <section class="body-settings">
+            <button type="button" class="fold" aria-expanded="false" aria-controls="personal">
+              {{ icon('person') }}{{ tr('個人資料', 'Body') }}<small id="person-summary"></small>{{ icon('down') }}
+            </button>
+            <h2>{{ tr('個人資料', 'Body parameters') }}</h2>
+            <div class="fields" id="personal">{{ body_fields() }}</div>
+          </section>
+          <details id="advanced">
+            <summary>{{ icon('sliders') }}{{ tr('睡袋材質參數', 'Material properties') }}{{ icon('down') }}</summary>
+            <div class="fields">
+              {{ field('kbag', '熱傳導係數', 'Conductivity', 'W/(m·K)') }}
+              {{ field('epsi', '表面放射率', 'Emissivity', '') }}
+            </div>
+          </details>
+          <div class="actions">
+            <p class="error" id="error" role="alert" hidden></p>
+            <p id="stale" role="status" hidden>{{ tr('設定已變更，圖表仍顯示上次結果。', 'Inputs changed. The chart still shows the last run.') }}</p>
+            <a class="primary edit" href="#simulate">{{ icon('sliders') }}{{ tr('調整模擬條件', 'Edit conditions') }}</a>
+            <button id="run" class="primary"><span id="action"></span>{{ icon('arrow') }}</button>
+          </div>
+        </form>
       </div>
-      <p class="note wrap">{{ icon('info') }}{{ tr('僅供熱傳教學，無法預測個人體溫或判定安全時數。', 'For heat transfer education only. This model cannot predict core temperature or safe exposure time.') }}</p>
+      <p class="note disclaimer wrap">{{ icon('info') }}{{ tr('僅供熱傳教學，無法預測個人體溫或安全時數。', 'For education only. This model cannot predict core temperature or safe exposure time.') }}</p>
     </div>
     <section class="wrap subpage" id="history" hidden>
-      <p class="eyebrow">Thermal Lab / 01</p>
       <h1 tabindex="-1">{{ tr('模擬紀錄', 'Simulation history') }}</h1>
       <p class="hint">{{ tr('本機保留最近 20 筆。舊版紀錄僅保留輸入值，請重新模擬。', 'The latest 20 runs stay on this device. Rerun older inputs to get updated results.') }}</p>
       <div class="panel">
@@ -165,7 +167,6 @@
       </div>
     </section>
     <section class="wrap subpage" id="settings" hidden>
-      <p class="eyebrow">Thermal Lab / 02</p>
       <h1 tabindex="-1">{{ tr('偏好設定', 'Preferences') }}</h1>
       <p class="hint">{{ tr('設定只會儲存在這台裝置。儲存後會套用至目前的模擬。', 'Preferences stay on this device and apply to the current simulation.') }}</p>
       <form id="preferences" class="panel" method="post" novalidate>
@@ -173,9 +174,9 @@
         <div class="fields">{{ body_fields(true) }}</div>
         <h2>{{ icon('sliders') }}{{ tr('介面色彩', 'Interface colors') }}</h2>
         <div class="fields">
-          <label>{{ tr('主色', 'Accent') }}<input type="color" name="--primary" value="#164734"></label>
-          <label>{{ tr('背景上方', 'Background top') }}<input type="color" name="--bg-start" value="#f5f3eb"></label>
-          <label>{{ tr('背景下方', 'Background bottom') }}<input type="color" name="--bg-end" value="#eeebe2"></label>
+          <label>{{ tr('主色', 'Accent') }}<input type="color" name="--primary" value="#145749"></label>
+          <label>{{ tr('背景上方', 'Background top') }}<input type="color" name="--bg-start" value="#f5f5f0"></label>
+          <label>{{ tr('背景下方', 'Background bottom') }}<input type="color" name="--bg-end" value="#f5f5f0"></label>
         </div>
         <div class="row">
           <button type="button" id="reset-preferences" class="link">{{ tr('恢復預設', 'Restore defaults') }}</button>

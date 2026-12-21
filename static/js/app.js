@@ -1,5 +1,5 @@
 import { drawChart } from "./chart.js";
-import { applyInputs, initParameters, readInputs } from "./parameters.js";
+import { applyInputs, initParameters, readInputs, syncSteppers } from "./parameters.js";
 import { initRecords, remember, renderHistory } from "./records.js";
 import { byId, downloadCSV, language, notify, post, readSetting, saveSetting, t, translate, validate } from "./ui.js";
 import { conditions, displayConditions, initWeather, manualWeather } from "./weather.js";
@@ -16,9 +16,9 @@ function view() {
 }
 
 function summaries() {
+  syncSteppers();
   const value = (key) => form.elements[key].value || "—";
   byId("person-summary").textContent = value("M") + " cm · " + value("Wkg") + " kg";
-  byId("weather-summary").textContent = value("Tenv_C") + " °C · " + value("Vwind") + " m/s";
 }
 
 function onEdit() {
@@ -33,7 +33,9 @@ function refreshConditions() {
   displayConditions(showingResult ? snapshot.conditions : conditions());
   if (!showingResult) return;
   const input = readInputs();
-  byId("stale").hidden = Object.keys(input).every((key) => input[key] === snapshot.input[key]);
+  const changed = Object.keys(input).some((key) => input[key] !== snapshot.input[key]);
+  byId("stale").hidden = !changed;
+  form.classList.toggle("changed", changed);
 }
 
 function duration(hours) {
@@ -52,6 +54,7 @@ function showResults() {
   byId("end").textContent = `${last.toFixed(2)} °C`;
   byId("delta").textContent = `${delta > 0 ? "+" : ""}${delta.toFixed(2)} °C`;
   byId("crossing").textContent = duration(result.t_loss);
+  byId("insulation").textContent = `${+(snapshot.input.Tbag * 100).toFixed(3)} cm`;
   chart = drawChart(byId("chart"), result, language());
   refreshConditions();
 }
@@ -65,15 +68,16 @@ function render(moveFocus = true) {
   byId("history").hidden = page !== "history";
   byId("settings").hidden = page !== "settings";
   byId("results").hidden = !results;
-  document.body.classList.toggle("dark", results);
+  document.body.classList.toggle("has-results", results);
+  if (!results) byId("stale").hidden = true;
   for (const link of document.querySelectorAll("nav a")) {
     if (link.hash === `#${lab ? "simulate" : page}`) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
   chart?.destroy();
   chart = null;
-  byId("title").textContent = results ? t("溫度變化模擬", "Thermal response") : t("山野低溫模擬", "Alpine thermal simulator");
-  byId("action").textContent = results ? t("重新模擬", "Run again") : t("開始模擬", "Run simulation");
+  byId("title").textContent = results ? t("模擬結果", "Results") : t("山野低溫模擬", "Alpine heat loss");
+  byId("action").textContent = results ? t("重新模擬", "Run again") : t("模擬 12 小時", "Simulate 12 hours");
   if (page === "history") renderHistory();
   if (results) showResults();
   else if (lab) displayConditions(conditions());
@@ -87,7 +91,14 @@ function render(moveFocus = true) {
 
 form.onsubmit = async (event) => {
   event.preventDefault();
-  if (byId("run").disabled || !validate(form)) return;
+  if (byId("run").disabled) return;
+  // A previous edit may be hidden after a resize or browser navigation.
+  const invalid = form.querySelector("input:invalid");
+  if (invalid && view() === "results" && !invalid.closest(".bag") && matchMedia("(max-width: 760px)").matches) {
+    history.replaceState(null, "", "#simulate");
+    render();
+  }
+  if (!validate(form)) return;
   const input = readInputs();
   const submitted = conditions();
   const token = revision;

@@ -69,7 +69,7 @@ export function validate(form) {
   bad.closest("section")?.querySelector(".fold")?.setAttribute("aria-expanded", "true");
   bad.setAttribute("aria-invalid", "true");
   bad.focus();
-  const label = bad.closest("label").firstElementChild.textContent;
+  const label = bad.labels[0].firstElementChild.textContent.trim();
   const range = `${bad.min}–${bad.max}`;
   notify(t(`${label}請輸入 ${range} 之間的數值。`, `${label} must be between ${range}.`));
   return false;
