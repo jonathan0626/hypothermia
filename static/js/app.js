@@ -107,8 +107,9 @@ form.onsubmit = async (event) => {
   try {
     const result = await post("/predict_hypo", input);
     if (token !== revision) return;
+    await remember(input, result);
+    if (token !== revision) return;
     snapshot = { input, conditions: submitted, result };
-    remember(input, result);
     if (location.hash === "#results") render();
     else location.hash = "results";
   } catch {

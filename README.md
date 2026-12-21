@@ -31,8 +31,10 @@ Run the **Hehuanshan demo** with 5 cm of insulation. On the results screen, sele
 At 8 cm, the cylinder generates heat faster than it loses it. The [model](docs/model.md) keeps heat production constant and omits thermoregulation, moisture and ground contact.
 
 - **Read the curve.** Tap, drag horizontally or use the arrow keys to inspect each hour. Export the chart as PNG or download the 13 readings as CSV.
-- **Revisit a run.** History keeps the latest 20 runs on this device. Reload inputs, share the latest summary or export the history.
+- **Revisit a run.** History keeps the latest 20 runs in your browser and syncs across tabs. Reload inputs, share the latest summary or export the history.
 - **Set defaults.** Save body measurements and choose Traditional Chinese or English.
+
+If your browser blocks local storage or runs out of space, a new run is marked **This tab only**. Export it as CSV before closing or reloading the tab.
 
 <details>
 <summary><strong>Desktop views</strong></summary>
@@ -79,7 +81,7 @@ The browser requests location only on demand. The server compares coordinates ag
 | [Thermal model](thermal/model.py) | Validates SI inputs and solves the energy balance analytically, including the reference crossing between samples. |
 | [Weather client](thermal/weather.py) | Handles server-side authentication, station quality checks, timeouts and caching. |
 | [Interface](static/js/app.js) | Connects views, inputs and saved simulation snapshots. [Chart](static/js/chart.js) draws responsive SVG without a remote dependency. |
-| [History](static/js/history.js) | Validates stored scenarios, limits retention and preserves valid legacy inputs for recalculation. |
+| [History](static/js/history.js) | Validates stored scenarios, preserves legacy inputs and refreshes records before each update. [History controls](static/js/records.js) serialize writes across tabs when Web Locks are available. |
 
 ## API
 

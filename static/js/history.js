@@ -1,4 +1,4 @@
-const KEY = "hypoHistory";
+export const HISTORY_KEY = "hypoHistory";
 const LIMIT = 20;
 
 // Keep the storage format in SI units regardless of the current form language.
@@ -46,9 +46,17 @@ function normalize(entries) {
   return [...byId.values()].sort((a, b) => b.id - a.id).slice(0, LIMIT);
 }
 
-export function readHistory() {
+// A read failure must not turn a temporarily inaccessible history into an
+// empty snapshot that can overwrite the original records on the next write.
+export function readHistory(unavailable = []) {
+  let raw;
   try {
-    return normalize(JSON.parse(localStorage.getItem(KEY)));
+    raw = localStorage.getItem(HISTORY_KEY);
+  } catch {
+    return unavailable;
+  }
+  try {
+    return normalize(JSON.parse(raw));
   } catch {
     return [];
   }
@@ -58,17 +66,74 @@ export function writeHistory(entries) {
   try {
     if (!Array.isArray(entries)) return false;
     if (entries.length === 0) {
-      localStorage.removeItem(KEY);
+      localStorage.removeItem(HISTORY_KEY);
     } else {
       const rows = normalize(entries);
       if (!rows.length) return false;
-      localStorage.setItem(KEY, JSON.stringify(rows));
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(rows));
     }
     return true;
   } catch {
     // Storage can be blocked by browser policy or full. Keep the caller's data.
     return false;
   }
+}
+
+// Keep the legacy epoch format, but always advance past the newest retained
+// run. A low-precision clock can repeat even after the oldest row is evicted.
+function nextId(entries) {
+  return Math.max(Date.now(), ...entries.map(row => row.id + 1));
+}
+
+export function createHistory() {
+  let saved = readHistory();
+  let temporary = [];
+
+  function refresh() {
+    const latest = readHistory(null);
+    if (!latest) return false;
+    saved = latest;
+    // Another tab may have claimed a timestamp used only on this page.
+    for (const row of [...temporary].reverse()) {
+      if (saved.some(other => other.id === row.id)) row.id = nextId([...saved, ...temporary]);
+    }
+    return true;
+  }
+
+  function commit(entries) {
+    if (!writeHistory(entries)) return false;
+    saved = normalize(entries);
+    return true;
+  }
+
+  return {
+    refresh,
+    get entries() {
+      return [...saved, ...temporary].sort((a, b) => b.id - a.id).slice(0, LIMIT);
+    },
+    add(input, result) {
+      const available = refresh();
+      const id = nextId([...saved, ...temporary]);
+      const entry = { id, input, end: result.temps.at(-1), crossing: result.t_loss };
+      if (available && commit([entry, ...saved])) return true;
+      // Page-only records stay exportable but never leak into a later write.
+      temporary = [{ ...entry, temporary: true }, ...temporary].slice(0, LIMIT);
+      return false;
+    },
+    remove(record) {
+      if (record.temporary) {
+        temporary = temporary.filter(row => row !== record);
+        return true;
+      }
+      return refresh() && commit(saved.filter(row => row.id !== record.id));
+    },
+    clear() {
+      const available = refresh();
+      if (saved.length && (!available || !commit([]))) return false;
+      temporary = [];
+      return true;
+    },
+  };
 }
 
 export function historyCSV(entries) {
