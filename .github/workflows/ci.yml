@@ -26,7 +26,7 @@ jobs:
         run: |
           npm ci --ignore-scripts
           npm test
-      - name: Exercise the interface on four viewport sizes
+      - name: Test mobile and desktop layouts, touch gestures and local weather fixtures
         run: |
           npx playwright install --with-deps --only-shell chromium
           npm run test:ui

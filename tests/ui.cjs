@@ -25,6 +25,71 @@ async function checkFit(page) {
   assert.equal(overflow, 0, `Horizontal overflow at ${page.viewportSize().width}px`);
 }
 
+async function checkReachable(page, selector) {
+  const metrics = await page.locator(selector).evaluate(element => {
+    const { x, y, width, height } = element.getBoundingClientRect();
+    const uncovered = [1, height - 1].every(dy =>
+      element.contains(document.elementFromPoint(x + width / 2, y + dy)));
+    const rect = s => document.querySelector(s).getBoundingClientRect();
+    return { y, height, uncovered, dock: rect(".actions").top, plot: rect("#chart").height };
+  });
+  assert.ok(metrics.height >= 44 && metrics.uncovered,
+    `${selector} covered or too small at ${page.viewportSize().width}px ${JSON.stringify(metrics)}`);
+}
+
+async function checkTouch(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  page.setDefaultTimeout(6000);
+  await page.goto(url);
+  const air = page.locator("#Tenv_C");
+  const wind = page.locator("#Vwind");
+  await page.locator("[aria-controls=Tenv_C][data-adjust='-1']").tap();
+  assert.equal(await air.inputValue(), "-9");
+  assert.ok(await page.locator("#sample").isHidden());
+  await air.fill("-59.5");
+  const colder = page.locator("[aria-controls=Tenv_C][data-adjust='-1']");
+  await colder.tap();
+  assert.equal(await air.inputValue(), "-60");
+  assert.ok(await colder.isDisabled());
+  await air.fill("-8");
+  assert.ok(await colder.isEnabled());
+  await wind.fill("0");
+  assert.ok(await page.locator("[aria-controls=Vwind][data-adjust='-1']").isDisabled());
+  await wind.fill("3");
+  await page.locator("#run").tap();
+  const svg = page.locator("#chart svg");
+  await svg.waitFor();
+  const { x, y, width, height } = await svg.boundingBox();
+  await page.touchscreen.tap(x + 15, y + height / 2);
+  assert.equal(await svg.getAttribute("aria-valuenow"), "0");
+  await page.locator("#choices [data-cm='']").tap();
+  await page.locator("#custom input").fill("3.5");
+  await checkReachable(page, "#run");
+  await page.locator("#run").tap();
+  await page.waitForFunction(() => document.querySelector("#insulation").textContent === "3.5 cm");
+  await page.locator(".edit").tap();
+  await air.waitFor();
+  assert.equal(await page.locator("#custom input").inputValue(), "3.5");
+  await page.locator("#run").tap();
+  await svg.waitFor();
+  await page.waitForFunction(() => window.scrollY === 0);
+  const session = await page.context().newCDPSession(page);
+  const touch = (type, dx, dy) => session.send("Input.dispatchTouchEvent", {
+    type, touchPoints: type === "touchEnd" ? [] : [{ x: x + dx, y: y + dy }],
+  });
+  await touch("touchStart", 36, 86);
+  await touch("touchMove", width - 2, 86);
+  await touch("touchEnd");
+  assert.equal(await svg.getAttribute("aria-valuenow"), "12");
+  await touch("touchStart", 42, 125);
+  await touch("touchMove", 43, 64);
+  await touch("touchEnd");
+  await page.waitForFunction(() => window.scrollY > 0);
+  assert.equal(await svg.getAttribute("aria-valuenow"), "12");
+  await page.close();
+  console.log("Touch adjustments, drag direction, result changes and handoff to setup passed");
+}
+
 async function checkDownloads(page) {
   for (const id of ["hourly", "png"]) {
     const pending = page.waitForEvent("download");
@@ -60,6 +125,9 @@ async function scenario(browser, url, width, height, name) {
   await page.waitForSelector("#run:not(:disabled)");
   await checkFit(page);
   await capture(page, name);
+  if (width <= 760) {
+    for (const selector of ["#locate", "[data-cm='5']", "#run"]) await checkReachable(page, selector);
+  }
   if (name === "desktop" || name === "mobile") {
     const bounds = await page.locator("#run").boundingBox();
     assert.ok(bounds.y + bounds.height <= height - (width <= 760 ? 64 : 0));
@@ -70,6 +138,10 @@ async function scenario(browser, url, width, height, name) {
   await page.waitForFunction(() => window.scrollY === 0);
   await checkFit(page);
   await capture(page, name + "-result");
+  if (width <= 760) {
+    await checkReachable(page, ".edit");
+    await checkReachable(page, "[data-cm='8']");
+  }
   assert.equal(await page.locator("#end").textContent(), "33.87 °C");
   assert.equal(await page.locator("#crossing").textContent(), "6 h 55 min");
   await chart.press("End");
@@ -78,10 +150,14 @@ async function scenario(browser, url, width, height, name) {
   await page.locator("#language").selectOption("en");
   await checkFit(page);
   await page.locator("[data-cm='8']").click();
+  assert.equal(await page.locator("#insulation").textContent(), "5 cm");
+  if (width <= 760) await checkReachable(page, "#run");
   assert.ok(await page.locator("#stale").isVisible());
   await page.locator("#run").click();
   await page.waitForFunction(() => document.querySelector("#stale").hidden);
   assert.equal(await page.locator("#crossing").textContent(), "Not reached");
+  assert.equal(await page.locator("#insulation").textContent(), "8 cm");
+  await checkFit(page);
   await page.locator("nav a[href='#history']").click();
   await page.waitForSelector(".record");
   assert.equal(await page.locator(".record").count(), 2);
@@ -105,7 +181,10 @@ async function scenario(browser, url, width, height, name) {
   await page.locator("#run").click();
   assert.ok(await page.locator("input[name=kbag][aria-invalid]").isVisible());
   await page.locator("input[name=kbag]").fill("0.06");
-  if (width <= 760) await page.locator(".fold").last().click();
+  if (width <= 760) {
+    await page.locator(".fold").click();
+    assert.ok(await page.locator("#personal").isVisible());
+  }
   await page.locator("#locate").click();
   assert.match(await page.locator("#toast").textContent(), /not configured/);
   await page.locator("nav a[href='#settings']").click();
@@ -184,10 +263,12 @@ async function main() {
     const port = Number((await Promise.race([ready, exited]))[0]);
     assert.ok(port > 0);
     browser = await chromium.launch({ headless: true });
-    for (const size of [[1440, 920, "desktop"], [390, 844, "mobile"], [320, 680, "compact"], [820, 1050, "tablet"]]) {
+    for (const size of [[1440, 920, "desktop"], [390, 844, "mobile"], [320, 680, "compact"],
+      [360, 740, "small"], [430, 932, "large"], [820, 1050, "tablet"]]) {
       await scenario(browser, `http://127.0.0.1:${port}/`, ...size);
     }
     await checkWeather(browser, `http://127.0.0.1:${port}/`);
+    await checkTouch(browser, `http://127.0.0.1:${port}/`);
   } finally {
     server.kill();
     await browser?.close();

@@ -87,17 +87,43 @@ function applyPreferences(save) {
   else notify(t("已套用設定。", "Preferences applied."));
 }
 
+const steppers = [...form.querySelectorAll("[data-adjust]")].map((button) => ({
+  button, field: byId(button.getAttribute("aria-controls")), step: Number(button.dataset.adjust),
+}));
+
+export function syncSteppers() {
+  for (const field of form.querySelectorAll(".stepper input")) {
+    field.classList.toggle("precise", field.value.length > 3);
+  }
+  for (const { button, field, step } of steppers) {
+    const limit = step > 0 ? Number(field.max) : Number(field.min);
+    button.disabled = field.valueAsNumber === limit;
+    const name = field.labels[0].textContent.trim().replace(/\s+/g, " ");
+    button.setAttribute("aria-label", (step > 0 ? t("增加", "Increase ") : t("減少", "Decrease ")) + name);
+  }
+}
+
 export function initParameters(onEdit) {
   loadPreferences();
   syncBag();
+  for (const { button, field, step } of steppers) {
+    button.onclick = () => {
+      const base = Number.isFinite(field.valueAsNumber) ? field.valueAsNumber : 0;
+      setField(field, Math.max(Number(field.min), Math.min(Number(field.max), base + step)));
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+  }
   for (const fold of form.querySelectorAll(".fold")) {
     fold.onclick = () => fold.setAttribute("aria-expanded", String(fold.getAttribute("aria-expanded") !== "true"));
   }
   for (const button of options) {
     button.onclick = () => {
       selectBag(button);
-      if (!button.dataset.cm) form.elements.Tbag.focus();
       onEdit();
+      if (!button.dataset.cm) form.elements.Tbag.focus();
+      if (matchMedia("(max-width: 760px)").matches) {
+        byId(button.dataset.cm ? "choices" : "custom").scrollIntoView({ block: "nearest" });
+      }
     };
   }
   form.addEventListener("input", ({ target }) => {

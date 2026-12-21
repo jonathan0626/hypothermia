@@ -7,12 +7,21 @@
   <a href="#tests">Tests</a>
 </p>
 
-## Try an experiment
+Change the air temperature, wind speed and insulation thickness on your phone. Run the model to see how the temperature changes over 12 hours.
 
-Load the **Hehuanshan demo** at −8 °C with a 3 m/s wind. Run it with 5 cm of insulation, then change only the thickness to 8 cm. Both runs start at 37 °C.
+![Two phone screens showing the Hehuanshan setup and its interactive 12-hour temperature chart](docs/screens/mobile-pair.webp)
+
+<p align="center">
+  <a href="docs/screens/mobile.webp">Setup</a> &nbsp;·&nbsp;
+  <a href="docs/screens/mobile-result.webp">Results</a>
+</p>
 
 > [!IMPORTANT]
-> This is an educational model of an insulated cylinder. It cannot predict a person's core temperature, establish safe exposure times or rate outdoor equipment.
+> This educational model represents an insulated cylinder. It cannot predict a person's core temperature, establish safe exposure times or rate outdoor equipment.
+
+## Compare two thicknesses
+
+Run the **Hehuanshan demo** with 5 cm of insulation. On the results screen, select 8 cm and run again. Both runs use −8 °C air, 3 m/s wind and an initial temperature of 37 °C.
 
 | Insulation | Model temperature at 12 h | Time to 35 °C |
 | --- | ---: | ---: |
@@ -21,22 +30,16 @@ Load the **Hehuanshan demo** at −8 °C with a 3 m/s wind. Run it with 5 cm of 
 
 At 8 cm, the cylinder generates heat faster than it loses it. The [model](docs/model.md) keeps heat production constant and omits thermoregulation, moisture and ground contact.
 
-![Dark results view showing a 12-hour curve, its six-hour reading and a 35 degree reference line](docs/screens/desktop-result.webp)
-
-- **Inspect** hourly values with touch, a pointer or arrow keys. Save the chart as PNG or export its 13 readings as CSV.
-- **Compare** up to 20 runs in local history. Reload the inputs, share the latest summary or export the history as CSV.
-- **Customize** body parameters, colors and language. Traditional Chinese and English share the same forms and units.
+- **Read the curve.** Tap, drag horizontally or use the arrow keys to inspect each hour. Export the chart as PNG or download the 13 readings as CSV.
+- **Revisit a run.** History keeps the latest 20 runs on this device. Reload inputs, share the latest summary or export the history.
+- **Set defaults.** Save body measurements and choose Traditional Chinese or English.
 
 <details>
-<summary><strong>Setup and mobile views</strong></summary>
+<summary><strong>Desktop views</strong></summary>
 
-![Desktop setup with editable weather conditions and a 5 cm insulation marker](docs/screens/desktop.webp)
+![Desktop setup with editable weather and a 5 cm sleeping bag](docs/screens/desktop.webp)
 
-<p align="center">
-  <img width="42%" src="docs/screens/mobile.webp" alt="Mobile setup with expandable body and weather settings">
-  &nbsp;&nbsp;
-  <img width="42%" src="docs/screens/mobile-result.webp" alt="Mobile chart with a touch cursor and result summary">
-</p>
+![Inputs alongside the temperature curve, 12-hour result and reference crossing](docs/screens/desktop-result.webp)
 
 </details>
 
@@ -107,7 +110,7 @@ npx playwright install --only-shell chromium
 npm run test:ui
 ```
 
-The browser tests use an isolated loopback server, synthetic location data and four viewport sizes. Screenshots go to `build/`. No live CWA requests or personal browser profiles are needed.
+The browser tests use an isolated loopback server, synthetic location data and six viewport sizes from 320 to 1440 pixels wide. Touch tests cover changing inputs, reading the chart and scrolling past it. Screenshots go to `build/`. No live CWA requests or personal browser profiles are needed.
 
 ---
 

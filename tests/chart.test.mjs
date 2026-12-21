@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chartGeometry } from "../static/js/chart.js";
+import { chartGeometry, drawChart } from "../static/js/chart.js";
 
 const times = Array.from({ length: 13 }, (_, i) => i);
 const run = (fn) => ({ times, temps: times.map(fn), reference_c: 35 });
@@ -68,4 +68,113 @@ test("Bézier controls cannot overshoot the measured samples, even at plateaus o
       assert.ok(y1 >= low && y1 <= high && y2 >= low && y2 <= high);
     }
   }
+});
+
+test("compact and full plots reserve the time marker and never crowd the hour labels", () => {
+  for (const [width, height] of [[210, 220], [250, 220], [340, 220], [460, 260], [780, 300]]) {
+    for (const result of [cooling, run(() => 35), run((h) => h ? -59.7 : 37)]) {
+      const { hours, points, top, bottom, ticks } = chartGeometry(result, width, height);
+      assert.equal(hours[0].hour, 0);
+      assert.equal(hours.at(-1).hour, 12);
+      for (const [i, tick] of hours.entries()) {
+        if (i) assert.ok(tick.x - hours[i - 1].x >= 42);
+      }
+      assert.ok(ticks.length >= 2);
+      for (const { x, y } of points) {
+        assert.ok(x - 17 >= 0 && x + 17 <= width);
+        assert.ok(y - 22 >= top - 1e-8 && y + 22 <= bottom + 1e-8);
+      }
+      assert.ok(bottom + 28 < height);
+    }
+  }
+});
+
+// Minimal SVG host so pointer and keyboard behavior runs in the Node test suite.
+function fixture(t) {
+  class Node extends EventTarget {
+    attrs = {};
+    children = [];
+    style = {};
+    viewBox = { baseVal: {} };
+    setAttribute(name, value) {
+      this.attrs[name] = String(value);
+      if (name === "viewBox") {
+        const [, , width, height] = value.split(" ").map(Number);
+        this.viewBox.baseVal = { width, height };
+      }
+    }
+    append(...items) { this.children.push(...items); }
+    replaceChildren(...items) { this.children = items; }
+    getBoundingClientRect() { return { left: 20, width: this.viewBox.baseVal.width / 2 }; }
+    setPointerCapture(id) { this.capture = id; }
+    remove() { this.removed = true; }
+  }
+
+  let resize;
+  globalThis.document = { createElementNS: () => new Node() };
+  globalThis.ResizeObserver = class {
+    constructor(callback) { resize = callback; }
+    observe() {}
+    disconnect() { resize = null; }
+  };
+  t.after(() => {
+    delete globalThis.document;
+    delete globalThis.ResizeObserver;
+  });
+  const host = Object.assign(new Node(), { clientWidth: 280, clientHeight: 220 });
+  const chart = drawChart(host, cooling, "zh-TW");
+  const svg = host.children[0];
+  const dispatch = (type, data) => svg.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), data));
+  return {
+    chart, svg, dispatch, resize: (width) => { host.clientWidth = width; resize(); },
+    hour: () => Number(svg.attrs["aria-valuenow"]),
+    touch: (type, x, y, id = 1) => dispatch(type, {
+      clientX: x, clientY: y, pointerType: "touch", pointerId: id, isPrimary: id === 1, button: 0,
+    }),
+  };
+}
+
+test("horizontal drags track one pointer beyond the edges without hijacking vertical scroll", (t) => {
+  const { svg, touch, hour } = fixture(t);
+  assert.match(svg.style.touchAction, /pan-y/);
+  touch("pointerdown", 25, 10);
+  assert.equal(svg.capture, 1);
+  touch("pointermove", 26, 40);
+  touch("pointerup", 120, 90);
+  assert.equal(hour(), 6);
+  touch("pointerdown", 75, 50);
+  touch("pointermove", -10, 55);
+  assert.equal(hour(), 0);
+  touch("pointermove", 170, 55, 2);
+  assert.equal(hour(), 0);
+  touch("pointermove", 170, 55);
+  assert.equal(hour(), 12);
+  touch("pointercancel", 170, 55);
+  touch("pointermove", 0, 55);
+  assert.equal(hour(), 12);
+  touch("pointerdown", 25, 55);
+  touch("pointerup", 25, 55);
+  assert.equal(hour(), 0);
+  assert.match(svg.attrs["aria-valuetext"], /0 小時.*37\.00 °C/);
+});
+
+test("a resized plot keeps the selected hour, scaled pointer coordinates and keyboard navigation", (t) => {
+  const { chart, svg, dispatch, hour, resize } = fixture(t);
+  const press = (key) => dispatch("keydown", { key });
+  assert.equal(press("PageDown"), false);
+  assert.equal(hour(), 3);
+  resize(690);
+  assert.equal(hour(), 3);
+  dispatch("pointermove", { pointerType: "mouse", clientX: 310, buttons: 0 });
+  assert.equal(hour(), 10);
+  press("End");
+  press("ArrowRight");
+  assert.equal(hour(), 12);
+  press("ArrowLeft");
+  assert.equal(hour(), 11);
+  press("Home");
+  assert.equal(hour(), 0);
+  assert.equal(press("Tab"), true);
+  chart.destroy();
+  assert.ok(svg.removed);
 });

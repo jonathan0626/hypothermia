@@ -1,21 +1,21 @@
 const NS = "http://www.w3.org/2000/svg";
-const PANEL = "#0a2422";
-const MINT = "#68efd0";
-const AMBER = "#ffc783";
-const TEXT = "#e8f7f3";
-const MUTED = "#afcac5";
+const PANEL = "#ffffff";
+const PINE = "#176052";
+const REFERENCE = "#b44a18";
+const TEXT = "#173d35";
+const MUTED = "#526b64";
 let chartCount = 0;
 
 const copy = {
   "zh-TW": {
-    label: "模型溫度，使用方向鍵逐小時讀取",
+    label: "模擬溫度，可左右滑動或用方向鍵逐小時讀取",
     reference: "參考線",
     title: "12 小時溫度模擬",
     note: "教學模型示意，非醫療用途",
     hour: "小時",
   },
   en: {
-    label: "Simulated temperature. Use the arrow keys to read hourly values.",
+    label: "Simulated temperature. Drag horizontally or use the arrow keys to read hourly values.",
     reference: "reference",
     title: "12-hour temperature model",
     note: "Educational model · Not for medical use",
@@ -45,14 +45,14 @@ function curve(points) {
 }
 
 export function chartGeometry({ times, temps, reference_c }, width, height) {
-  const top = 48, bottom = height - 32;
+  const top = height < 245 ? 36 : 44, bottom = height - 32;
   const min = Math.min(...temps, reference_c), max = Math.max(...temps, reference_c);
   // Reserve room for endpoint captions and avoid magnifying tiny fluctuations.
   const center = (min + max) / 2;
   const span = Math.max(1, max - min);
   const unit = (bottom - top - 44) / span;
   const y = (value) => (top + bottom) / 2 + (center - value) * unit;
-  const target = 36 / unit;
+  const target = (height < 245 ? 28 : 36) / unit;
   const power = 10 ** Math.floor(Math.log10(target));
   const step = [1, 2, 2.5, 5, 10].find((n) => n * power >= target) * power;
   const ticks = [];
@@ -61,12 +61,17 @@ export function chartGeometry({ times, temps, reference_c }, width, height) {
     const value = Number((i * step).toFixed(2));
     ticks.push({ value, y: y(value) });
   }
-  const left = 12 + Math.max(3, ...ticks.map(({ value }) => String(value).length)) * 7;
-  const right = width - 15;
+  const left = 10 + Math.max(2, ...ticks.map(({ value }) => String(value).length)) * 7.5;
+  const right = width - 19;
   const dx = (right - left) / (times.length - 1);
-  const points = times.map((hour, i) => ({ x: left + i * dx, y: y(temps[i]), hour }));
+  const points = times.map((hour, i) => ({
+    x: i === times.length - 1 ? right : left + i * dx, y: y(temps[i]), hour,
+  }));
+  // Keep enough room for a two-digit hour and the active time marker.
+  const interval = [1, 2, 3, 4, 6, 12].find((n) => dx * n >= 42) ?? 12;
+  const hours = points.filter((_, i) => i % interval === 0);
   const indexAt = (x) => Math.max(0, Math.min(points.length - 1, Math.round((x - left) / dx)));
-  return { top, bottom, left, right, ticks, points, path: curve(points), referenceY: y(reference_c), indexAt };
+  return { top, bottom, left, right, ticks, points, hours, path: curve(points), referenceY: y(reference_c), indexAt };
 }
 
 function element(name, attrs = {}, text) {
@@ -77,70 +82,80 @@ function element(name, attrs = {}, text) {
 }
 
 function paint(svg, geometry, result, words, gradientId, width, height) {
-  const { left, right, top, bottom, points, ticks, path, referenceY } = geometry;
+  const { left, right, top, bottom, points, ticks, hours, path, referenceY } = geometry;
   const label = (x, y, text, attrs) => element("text", { x, y, fill: MUTED, ...attrs }, text);
-  const line = (x1, y1, x2, y2, stroke, dash) =>
-    element("line", { x1, y1, x2, y2, stroke, "stroke-dasharray": dash });
-
+  const line = (x1, y1, x2, y2, stroke, attrs) =>
+    element("line", { x1, y1, x2, y2, stroke, ...attrs });
+  const dash = { "stroke-dasharray": "5 5", "stroke-width": 1.5 };
   const gradient = element("linearGradient", { id: gradientId, x1: 0, y1: 0, x2: 0, y2: 1 });
   gradient.append(
-    element("stop", { offset: 0, "stop-color": MINT, "stop-opacity": 0.34 }),
-    element("stop", { offset: 1, "stop-color": MINT, "stop-opacity": 0.015 }),
+    element("stop", { offset: 0, "stop-color": PINE, "stop-opacity": 0.1 }),
+    element("stop", { offset: 1, "stop-color": PINE, "stop-opacity": 0.01 }),
   );
   const defs = element("defs");
   defs.append(gradient);
   svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
   svg.replaceChildren(defs, element("rect", { width, height, fill: PANEL }));
 
-  const readout = label(22, 20, "", { fill: TEXT, "font-weight": 600, "font-size": 15 });
+  // A fixed readout stays visible above the finger, even at the edges.
+  const readout = label(21, 20, "", {
+    fill: PINE, "font-weight": 650, "font-size": width < 300 ? 13 : 15,
+  });
   const reference = `${result.reference_c} °C`;
-  const showLabel = width >= 310;
-  const keyX = width - (showLabel ? 122 : 64);
+  const showLabel = width >= 316;
+  const keyX = width - (showLabel ? 124 : 65);
   svg.append(
-    element("circle", { cx: 9, cy: 15, r: 4, fill: MINT }),
+    element("circle", { cx: 8, cy: 15, r: 7, fill: "#e1f0e9" }),
+    element("circle", { cx: 8, cy: 15, r: 4, fill: PINE }),
     readout,
-    line(keyX, 15, keyX + 20, 15, AMBER, "5 3"),
-    label(width - 3, 19, showLabel ? `${reference} ${words.reference}` : reference,
-      { "text-anchor": "end", fill: AMBER }),
-    label(left - 10, top - 6, "°C", { "text-anchor": "end" }),
+    line(keyX, 15, keyX + 16, 15, REFERENCE, dash),
+    label(width - 2, 19, showLabel ? `${reference} ${words.reference}` : reference,
+      { "text-anchor": "end", fill: REFERENCE, "font-weight": 550 }),
   );
 
   for (const tick of ticks) {
-    svg.append(
-      label(left - 10, tick.y + 4, tick.value, { "text-anchor": "end" }),
-      line(left, tick.y, right, tick.y, "#395653", "3 4"),
-    );
-  }
-  for (const { x, hour } of points) {
-    if (hour % 3 !== 0) continue;
-    svg.append(
-      line(x, top, x, bottom, "#365350", "2 4"),
-      label(x, bottom + 23, `${hour}h`, { "text-anchor": "middle" }),
-    );
+    const atReference = tick.value === result.reference_c;
+    svg.append(label(left - 9, tick.y + 4, tick.value, {
+      "text-anchor": "end", fill: atReference ? REFERENCE : MUTED,
+    }));
+    if (!atReference) svg.append(line(left, tick.y, right, tick.y, "#e2ebe7"));
   }
   svg.append(
-    element("path", { d: `M${left} ${top} V${bottom} H${right}`, fill: "none", stroke: "#66837e" }),
+    line(left, bottom, right, bottom, "#d5e3dc"),
     element("path", { d: `${path} V${bottom} H${left} Z`, fill: `url(#${gradientId})` }),
-    line(left, referenceY, right, referenceY, AMBER, "5 5"),
-    element("path", { d: path, stroke: MINT, "stroke-width": 2.8, fill: "none" }),
+    line(left, referenceY, right, referenceY, REFERENCE, dash),
+    element("path", { d: path, stroke: PINE, "stroke-width": 2.75, "stroke-linecap": "round", fill: "none" }),
   );
 
+  const hourLabels = hours.map(({ x, hour }) => {
+    const text = label(x, bottom + 21, `${hour}h`, { "text-anchor": "middle" });
+    svg.append(text);
+    return text;
+  });
   const cursor = element("g");
-  const cursorLine = line(0, top, 0, bottom, "#a0f8e6", "none");
   const marker = element("g");
   marker.append(
-    element("circle", { r: 11, fill: MINT, opacity: 0.18 }),
-    element("circle", { r: 5, fill: PANEL, stroke: MINT, "stroke-width": 3 }),
+    element("circle", { r: 10, fill: PINE, opacity: 0.14 }),
+    element("circle", { r: 5, fill: PINE, stroke: PANEL, "stroke-width": 2 }),
   );
-  cursor.append(cursorLine, marker);
+  const hourLabel = label(0, bottom + 21, "", {
+    "text-anchor": "middle", "font-weight": 600, fill: PANEL,
+  });
+  cursor.append(
+    line(0, top, 0, bottom, PINE, { "stroke-dasharray": "3 3", "stroke-opacity": 0.55 }),
+    marker,
+    element("rect", { x: -17, y: bottom + 6, width: 34, height: 22, rx: 7, fill: PINE }),
+    hourLabel,
+  );
   svg.append(cursor);
+
   for (const i of [0, points.length - 1]) {
     const { x, y } = points[i];
     const below = y > points[i ? 0 : points.length - 1].y;
     svg.append(
-      element("circle", { cx: x, cy: y, r: 3, fill: MINT }),
-      label(x, y + (below ? 20 : -11), `${result.temps[i].toFixed(1)}°`, {
-        fill: TEXT, "font-weight": 600, "text-anchor": i ? "end" : "start",
+      element("circle", { cx: x, cy: y, r: 3, fill: PINE }),
+      label(x, y + (below ? 20 : -12), `${result.temps[i].toFixed(1)}°`, {
+        fill: TEXT, "font-weight": 650, "text-anchor": i ? "end" : "start",
         "paint-order": "stroke", stroke: PANEL, "stroke-width": 4,
       }),
     );
@@ -150,6 +165,10 @@ function paint(svg, geometry, result, words, gradientId, width, height) {
     const { x, y, hour } = points[i];
     cursor.setAttribute("transform", `translate(${x} 0)`);
     marker.setAttribute("transform", `translate(0 ${y})`);
+    hourLabel.textContent = `${hour}h`;
+    hourLabels.forEach((text, j) => {
+      text.setAttribute("visibility", Math.abs(hours[j].x - x) < 34 ? "hidden" : "visible");
+    });
     readout.textContent = `${hour} ${words.hour}  ·  ${result.temps[i].toFixed(2)} °C`;
     svg.setAttribute("aria-valuenow", hour);
     svg.setAttribute("aria-valuetext", readout.textContent);
@@ -159,13 +178,13 @@ function paint(svg, geometry, result, words, gradientId, width, height) {
 async function savePng(svg, words) {
   // Keep the current cursor and layout. All artwork and fonts are local.
   const { width, height } = svg.viewBox.baseVal;
-  const w = width + 36, h = height + 96;
+  const w = Math.max(320, width + 36), h = height + 96;
   const frame = element("svg", {
     width: w * 2, height: h * 2, viewBox: `0 0 ${w} ${h}`,
     "font-family": svg.getAttribute("font-family"),
   });
   const plot = svg.cloneNode(true);
-  plot.setAttribute("x", 18);
+  plot.setAttribute("x", (w - width) / 2);
   plot.setAttribute("y", 54);
   frame.append(
     element("rect", { width: w, height: h, fill: PANEL }),
@@ -200,13 +219,13 @@ export function drawChart(container, result, lang) {
   const gradientId = `temperature-area-${++chartCount}`;
   const last = result.times.length - 1;
   const svg = element("svg", {
-    role: "slider", tabindex: 0, "aria-label": words.label,
+    role: "slider", tabindex: 0, "aria-label": words.label, "aria-orientation": "horizontal",
     "aria-valuemin": result.times[0], "aria-valuemax": result.times[last],
     "font-family": "system-ui, 'PingFang TC', 'Microsoft JhengHei', sans-serif",
     "font-size": 12, display: "block",
   });
   Object.assign(svg.style, {
-    touchAction: "pan-y", userSelect: "none", cursor: "crosshair", fontVariantNumeric: "tabular-nums",
+    touchAction: "pan-y pinch-zoom", userSelect: "none", cursor: "crosshair", fontVariantNumeric: "tabular-nums",
   });
   container.replaceChildren(svg);
   let current = Math.round(last / 2);
@@ -214,7 +233,7 @@ export function drawChart(container, result, lang) {
 
   function resize() {
     const width = container.clientWidth, height = container.clientHeight;
-    if (!width || !height) return;
+    if (!width || !height || (geometry && width === svg.viewBox.baseVal.width && height === svg.viewBox.baseVal.height)) return;
     svg.setAttribute("width", width);
     svg.setAttribute("height", height);
     geometry = chartGeometry(result, width, height);
@@ -230,11 +249,42 @@ export function drawChart(container, result, lang) {
   function point(event) {
     if (!geometry) return;
     const bounds = svg.getBoundingClientRect();
+    if (!bounds.width) return;
     select(geometry.indexAt((event.clientX - bounds.left) * svg.viewBox.baseVal.width / bounds.width));
   }
-  svg.addEventListener("pointerdown", point);
-  svg.addEventListener("pointermove", point);
+  // Capture keeps the first and last samples reachable beyond the plot.
+  // A touch tap selects on release. Vertical drags are left to page scrolling.
+  let drag;
+  svg.addEventListener("pointerdown", (event) => {
+    if (drag || !event.isPrimary || event.button !== 0) return;
+    drag = {
+      id: event.pointerId, x: event.clientX, y: event.clientY,
+      axis: event.pointerType === "mouse" ? "x" : null,
+    };
+    svg.setPointerCapture(event.pointerId);
+    if (drag.axis) point(event);
+  });
+  svg.addEventListener("pointermove", (event) => {
+    if (!drag) {
+      if (event.pointerType === "mouse" && !event.buttons) point(event);
+      return;
+    }
+    if (event.pointerId !== drag.id) return;
+    if (!drag.axis) {
+      const dx = Math.abs(event.clientX - drag.x), dy = Math.abs(event.clientY - drag.y);
+      if (Math.max(dx, dy) < 5) return;
+      drag.axis = dx > dy ? "x" : "y";
+    }
+    if (drag.axis === "x") point(event);
+  });
+  const finish = (event) => {
+    if (drag?.id !== event.pointerId) return;
+    if (event.type === "pointerup" && drag.axis !== "y") point(event);
+    drag = null;
+  };
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) svg.addEventListener(type, finish);
   svg.addEventListener("keydown", (event) => {
+    if (event.altKey || event.metaKey || event.ctrlKey) return;
     const keys = {
       ArrowRight: current + 1, ArrowUp: current + 1, ArrowLeft: current - 1, ArrowDown: current - 1,
       PageUp: current + 3, PageDown: current - 3, Home: 0, End: last,
