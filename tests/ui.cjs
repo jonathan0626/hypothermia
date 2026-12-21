@@ -279,6 +279,69 @@ async function checkHistory(browser, url) {
   console.log("Cross-tab history, CSV, reload and failed deletion passed");
 }
 
+async function checkPendingRuns(browser, url) {
+  const context = await browser.newContext({ acceptDownloads: true });
+  context.setDefaultTimeout(6000);
+  try {
+    const page = await context.newPage();
+    const other = await context.newPage();
+    await Promise.all([page.goto(url), other.goto(url)]);
+    // Hold the real history lock in a second tab until the run is waiting to save.
+    const hold = () => other.evaluate(() => new Promise(ready => {
+      navigator.locks.request("hypoHistory", () => new Promise(release => {
+        window.release = release;
+        ready();
+      }));
+    }));
+    const queued = () => other.waitForFunction(async () =>
+      (await navigator.locks.query()).pending.some(lock => lock.name === "hypoHistory"));
+    const release = () => other.evaluate(async () => {
+      window.release();
+      // Wait for any writes already in the queue to finish before inspecting storage.
+      await navigator.locks.request("hypoHistory", () => {});
+    });
+    const run = page.locator("#run");
+    await hold();
+    await run.click();
+    await queued();
+    await page.locator("[data-cm='8']").click();
+    await release();
+    assert.equal(await page.evaluate(() => localStorage.getItem("hypoHistory")), null);
+    assert.ok(await page.locator("#results").isHidden());
+
+    await hold();
+    await run.click();
+    await queued();
+    await page.locator("nav a[href='#history']").click();
+    await page.locator("#empty").waitFor();
+    await release();
+    assert.equal(await page.evaluate(() => localStorage.getItem("hypoHistory")), null);
+    await page.locator("nav a[href='#simulate']").click();
+
+    await hold();
+    await run.click();
+    await queued();
+    await page.locator("[data-cm='2']").click();
+    assert.ok(await run.isEnabled());
+    await run.click();
+    await queued();
+    assert.ok(await run.isDisabled());
+    await release();
+    await page.locator("#chart svg").waitFor();
+    assert.equal(await page.locator("#insulation").textContent(), "2 cm");
+    await page.locator("nav a[href='#history']").click();
+    await page.locator(".record").waitFor();
+    const csv = page.waitForEvent("download");
+    await page.locator("#csv").click();
+    const rows = fs.readFileSync(await (await csv).path(), "utf8").trim().split("\r\n");
+    assert.equal(rows.length, 2);
+    assert.equal(rows[1].split(",")[4], "0.02");
+  } finally {
+    await context.close();
+  }
+  console.log("Superseded runs, lock contention and CSV passed", new URL(url).pathname);
+}
+
 async function checkPages(browser, url, width, height) {
   const mobile = width < 760;
   const page = await browser.newPage({
@@ -390,6 +453,9 @@ async function main() {
     const port = Number((await Promise.race([ready, exited]))[0]);
     assert.ok(port > 0);
     browser = await chromium.launch({ headless: true });
+    for (const path of ["/", "/hypothermia/"]) {
+      await checkPendingRuns(browser, `http://127.0.0.1:${port}${path}`);
+    }
     for (const [w,h] of [[390,844],[1440,920]]) {
       await checkPages(browser,`http://127.0.0.1:${port}/hypothermia/`,w,h);
     }
