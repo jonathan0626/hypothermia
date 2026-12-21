@@ -1,6 +1,12 @@
 ![Hypothermia Simulator — a 12-hour sleeping bag heat transfer model with optional CWA weather observations](docs/cover.png)
 
 <p align="center">
+  <a href="https://jonathan0626.github.io/hypothermia/"><img src="./docs/demo.svg" width="232" alt="Run the Hypothermia Simulator"></a>
+  <br>
+  <sub>Set temperature and wind manually. Live CWA observations require the local app.</sub>
+</p>
+
+<p align="center">
   <a href="#run-locally"><strong>Run locally</strong></a> &nbsp;·&nbsp;
   <a href="docs/model.md">Model and equations</a> &nbsp;·&nbsp;
   <a href="#api">API</a> &nbsp;·&nbsp;
@@ -67,6 +73,10 @@ python app.py
 
 Open [localhost:5000](http://127.0.0.1:5000/). The built-in server binds to loopback with debugging disabled.
 
+### Browser demo
+
+Run `python tools/build_demo.py` and serve `dist/` over HTTP to preview the Pages build. The browser calculates the curve locally using the same model parameters. Adjust the weather manually. The public site does not request your location or include a weather key.
+
 ### Optional weather observations
 
 Set `CWA_API_KEY` in the **server environment** before startup to enable **Local weather**. See the [example configuration](.env.example), [CWA developer guide](https://opendata.cwa.gov.tw/devManual/description) and [hourly station dataset O-A0001-001](https://opendata.cwa.gov.tw/dataset/observation/O-A0001-001).
@@ -106,6 +116,8 @@ With the virtual environment active and Node.js 22+ installed, run the same chec
 
 ```bash
 python -m unittest discover -s tests -v
+python tools/build_demo.py
+python tests/check_demo.py
 npm ci --ignore-scripts
 npm test
 npx playwright install --only-shell chromium

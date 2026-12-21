@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="232" height="54" viewBox="0 0 232 54" role="img" aria-label="Run the Hypothermia Simulator">
+  <defs>
+    <linearGradient id="base" x2="1" y2="0.6">
+      <stop stop-color="#134739"/>
+      <stop offset="1" stop-color="#19614d"/>
+    </linearGradient>
+  </defs>
+  <rect x=".5" y=".5" width="231" height="53" rx="13" fill="url(#base)" stroke="#82dfbd" stroke-opacity=".55"/>
+  <g transform="translate(16 12) scale(.63)" fill="none">
+  <rect width="48" height="48" rx="11" fill="#fff"/>
+  <circle cx="35" cy="16" r="6" fill="#d36732"/>
+  <path fill="#145749" d="M4 36 15 20l4 6L26 14l18 22h-7L27 24l-8 12-4-7-5 7Z"/>
+</g>
+  <path stroke="#fff" opacity=".23" d="M59 16v22"/>
+  <text x="129" y="33" font-family="Arial, Helvetica, sans-serif" font-weight="bold" font-size="16" text-anchor="middle" fill="#fff">Open live demo</text>
+  <path d="M199 33l12-12m-11 0h11v11" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

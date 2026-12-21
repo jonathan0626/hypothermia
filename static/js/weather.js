@@ -29,7 +29,7 @@ export function manualWeather() {
   source = "manual";
   observation = null;
   requestId++;
-  locate.disabled = false;
+  if (locate) locate.disabled = false;
 }
 
 function weatherFailure(code) {
@@ -41,6 +41,7 @@ function weatherFailure(code) {
 
 export function initWeather(onEdit) {
   for (const input of [air, wind]) input.addEventListener("input", manualWeather);
+  if (!locate) return; // The static edition has manual controls only.
   locate.onclick = async () => {
     if (document.body.dataset.weather !== "on") return notify(weatherFailure("unconfigured"));
     if (!navigator.geolocation) return notify(weatherFailure("location"));
