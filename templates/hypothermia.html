@@ -84,7 +84,7 @@
       <div class="wrap workspace">
         <section class="results" id="results" hidden>
           <dl class="stats">
-            <div><dt>{{ tr('12 小時後的模型溫度', 'Model at 12 hours') }}</dt><dd id="end"></dd></div>
+            <div><dt>{{ tr('12 小時後的模型溫度', 'Model at 12 h') }}</dt><dd id="end"><span id="end-value"></span> <small>°C</small></dd></div>
             <div><dt>{{ tr('溫度變化', 'Change') }}</dt><dd id="delta"></dd></div>
             <div><dt>{{ tr('首次 ≤ 35 °C', 'First ≤ 35 °C') }}</dt><dd id="crossing"></dd></div>
           </dl>
@@ -96,7 +96,7 @@
             </div>
           </div>
           <div id="chart"></div>
-          <p class="note">{{ icon('info') }}{{ tr('教學模型無法預測個人體溫或安全時數。', 'This teaching model cannot predict core temperature or safe exposure time.') }}</p>
+          <p class="note">{{ icon('info') }}{{ tr('教學模型無法預測個人體溫或安全時數。', 'This model cannot predict body temperature or safe exposure time.') }}</p>
         </section>
         <form id="simulation" method="post" novalidate>
           <section class="climate">

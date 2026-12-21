@@ -51,7 +51,7 @@ function showResults() {
   const { result } = snapshot;
   const last = result.temps.at(-1);
   const delta = last - result.temps[0];
-  byId("end").textContent = `${last.toFixed(2)} °C`;
+  byId("end-value").textContent = last.toFixed(2);
   byId("delta").textContent = `${delta > 0 ? "+" : ""}${delta.toFixed(2)} °C`;
   byId("crossing").textContent = duration(result.t_loss);
   byId("insulation").textContent = `${+(snapshot.input.Tbag * 100).toFixed(3)} cm`;

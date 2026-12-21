@@ -26,12 +26,15 @@ async function checkFit(page) {
 }
 
 async function checkReachable(page, selector) {
-  const hit = await page.locator(selector).evaluate(element => {
+  const metrics = await page.locator(selector).evaluate(element => {
     const { x, y, width, height } = element.getBoundingClientRect();
-    return height >= 44 && [4, height - 4].every(dy =>
+    const uncovered = [1, height - 1].every(dy =>
       element.contains(document.elementFromPoint(x + width / 2, y + dy)));
+    const rect = s => document.querySelector(s).getBoundingClientRect();
+    return { y, height, uncovered, dock: rect(".actions").top, plot: rect("#chart").height };
   });
-  assert.ok(hit, `${selector} covered or too small at ${page.viewportSize().width}px`);
+  assert.ok(metrics.height >= 44 && metrics.uncovered,
+    `${selector} covered or too small at ${page.viewportSize().width}px ${JSON.stringify(metrics)}`);
 }
 
 async function checkTouch(browser, url) {
