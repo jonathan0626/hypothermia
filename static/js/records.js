@@ -6,24 +6,27 @@ let restoreInputs;
 
 // Keep the read and write in one critical section across tabs. On browsers
 // without Web Locks, each operation still reloads storage before writing.
-async function update(change) {
+async function update(change, signal) {
   let started = false;
+  function commit() {
+    started = true;
+    // Inputs can change between queuing the lock and entering this callback.
+    signal?.throwIfAborted();
+    return change();
+  }
   try {
     if (navigator.locks) {
-      return await navigator.locks.request(HISTORY_KEY, () => {
-        started = true;
-        return change();
-      });
+      return await navigator.locks.request(HISTORY_KEY, { signal }, commit);
     }
   } catch (error) {
-    if (started) throw error;
+    if (started || signal?.aborted) throw error;
     // The browser can deny access to locks along with local storage.
   }
-  return change();
+  return commit();
 }
 
-export async function remember(input, result) {
-  if (!await update(() => runs.add(input, result))) storageWarning();
+export async function remember(input, result, signal) {
+  if (!await update(() => runs.add(input, result), signal)) storageWarning();
   if (!byId("history").hidden) renderHistory();
 }
 

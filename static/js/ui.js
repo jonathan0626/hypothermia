@@ -49,12 +49,13 @@ export function downloadCSV(filename, csv) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export async function post(path, input) {
+export async function post(path, input, signal) {
+  const timeout = AbortSignal.timeout(12000);
   const response = await fetch(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
-    signal: AbortSignal.timeout(12000),
+    signal: signal && AbortSignal.any ? AbortSignal.any([signal, timeout]) : timeout,
   });
   const data = await response.json();
   if (!response.ok) throw new Error(data.error);

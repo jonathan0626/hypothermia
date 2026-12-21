@@ -10,7 +10,7 @@ const demo = byId("thermal-model");
 const model = demo ? JSON.parse(demo.textContent) : null;
 let snapshot;
 let chart;
-let revision = 0;
+let pendingRun;
 
 function view() {
   const name = location.hash.slice(1);
@@ -24,8 +24,15 @@ function summaries() {
   byId("person-summary").textContent = value("M") + " cm · " + value("Wkg") + " kg";
 }
 
+function cancelRun() {
+  if (!pendingRun) return;
+  pendingRun.abort();
+  pendingRun = null;
+  byId("run").disabled = false;
+}
+
 function onEdit() {
-  revision++;
+  cancelRun();
   summaries();
   byId("error").hidden = true;
   refreshConditions();
@@ -104,23 +111,28 @@ form.onsubmit = async (event) => {
   if (!validate(form)) return;
   const input = readInputs();
   const submitted = conditions();
-  const token = revision;
+  pendingRun = new AbortController();
+  const { signal } = pendingRun;
   byId("error").hidden = true;
   byId("run").disabled = true;
   try {
-    const result = model ? simulate(input, model) : await post("/predict_hypo", input);
-    if (token !== revision) return;
-    await remember(input, result);
-    if (token !== revision) return;
+    const result = model ? simulate(input, model) : await post("/predict_hypo", input, signal);
+    if (signal.aborted) return;
+    await remember(input, result, signal);
+    if (signal.aborted) return;
     snapshot = { input, conditions: submitted, result };
     if (location.hash === "#results") render();
     else location.hash = "results";
   } catch {
-    if (token !== revision) return;
+    if (signal.aborted) return;
     byId("error").textContent = t("模擬失敗，請確認數值與伺服器連線後再試。", "Simulation failed. Check inputs and server connection, then try again.");
     byId("error").hidden = false;
   } finally {
-    byId("run").disabled = false;
+    // A canceled request may settle after its replacement has already started.
+    if (pendingRun?.signal === signal) {
+      pendingRun = null;
+      byId("run").disabled = false;
+    }
   }
 };
 
@@ -154,7 +166,7 @@ initRecords((input) => {
   location.hash = "simulate";
 });
 window.addEventListener("hashchange", () => {
-  revision++;
+  cancelRun();
   render();
 });
 render(false);
