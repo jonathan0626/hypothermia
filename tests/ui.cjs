@@ -503,6 +503,8 @@ async function checkWeather(browser, url) {
 }
 
 async function main() {
+  // Pages verifies the downloaded chart before the first Playwright screenshot.
+  fs.mkdirSync("build", { recursive: true });
   const python = path.resolve(".venv", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
   const server = spawn(python, ["-B", "-c", script], {
     windowsHide: true, env: { ...process.env, CWA_API_KEY: "" },
