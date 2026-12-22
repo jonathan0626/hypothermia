@@ -28,12 +28,14 @@ function normalizeEntry(record) {
 
   // Legacy entries stored "safe" and "hours" from the old model. Their inputs
   // remain useful, but they need a fresh simulation before showing results.
-  const { end, crossing } = record;
+  const { end, crossing, uid } = record;
+  const row = { id, input };
+  if (typeof uid === "string" && /^[a-f0-9]{32}$/.test(uid)) row.uid = uid;
   const validTime = crossing === null || (Number.isFinite(crossing) && crossing >= 0 && crossing <= 12);
   if ("safe" in record || "hours" in record || !Number.isFinite(end) || !validTime) {
-    return { id, input, end: null, crossing: null };
+    return { ...row, end: null, crossing: null };
   }
-  return { id, input, end, crossing };
+  return { ...row, end, crossing };
 }
 
 function normalize(entries) {
@@ -85,6 +87,19 @@ function nextId(entries) {
   return Math.max(Date.now(), ...entries.map(row => row.id + 1));
 }
 
+// A timestamp can be reused after deletion. Keep the original epoch for
+// exports and ordering, but identify each save independently across tabs.
+export function runKey({ uid, id, input, end, crossing, temporary }) {
+  if (temporary) return uid;
+  return uid ? `${id}:${uid}` : JSON.stringify([id, input, end, crossing]);
+}
+
+export function compareRuns(a, b) {
+  if (!Number.isFinite(a?.end) || !Number.isFinite(b?.end)) return null;
+  const changed = fields.map(([key]) => key).filter(key => a.input[key] !== b.input[key]);
+  return { delta: b.end - a.end, changed };
+}
+
 export function createHistory() {
   let saved = readHistory();
   let temporary = [];
@@ -114,7 +129,9 @@ export function createHistory() {
     add(input, result) {
       const available = refresh();
       const id = nextId([...saved, ...temporary]);
-      const entry = { id, input, end: result.temps.at(-1), crossing: result.t_loss };
+      const bytes = crypto.getRandomValues(new Uint8Array(16));
+      const uid = Array.from(bytes, n => n.toString(16).padStart(2, "0")).join("");
+      const entry = { id, uid, input, end: result.temps.at(-1), crossing: result.t_loss };
       if (available && commit([entry, ...saved])) return true;
       // Page-only records stay exportable but never leak into a later write.
       temporary = [{ ...entry, temporary: true }, ...temporary].slice(0, LIMIT);
@@ -125,7 +142,10 @@ export function createHistory() {
         temporary = temporary.filter(row => row !== record);
         return true;
       }
-      return refresh() && commit(saved.filter(row => row.id !== record.id));
+      if (!refresh()) return false;
+      const key = runKey(record);
+      const remaining = saved.filter(row => runKey(row) !== key);
+      return remaining.length === saved.length || commit(remaining);
     },
     clear() {
       const available = refresh();

@@ -101,17 +101,49 @@ async function checkDownloads(page) {
     const pending = page.waitForEvent("download");
     await page.locator("#" + id).click();
     const download = await pending;
+    const ext = id === "png" ? "png" : "csv";
+    assert.equal(download.suggestedFilename(), "hypothermia-12h_air-8C_wind3ms_bag5cm." + ext);
     const bytes = fs.readFileSync(await download.path());
     if (id === "png") {
       assert.equal(bytes.toString("ascii", 1, 4), "PNG");
       assert.ok(bytes.length > 8000);
+      if (page.viewportSize().width === 390) fs.writeFileSync("build/mobile-chart.png", bytes);
     } else {
       const rows = bytes.toString().trim().split("\r\n");
+      assert.equal(rows[0], "hours,temperature_c");
       assert.equal(rows.length, 14);
       assert.equal(rows[1], "0,37.0000");
       assert.equal(rows.at(-1), "12,33.8683");
     }
   }
+}
+
+async function checkComparison(page, name) {
+  const choose = page.locator(".record .compare");
+  const table = page.locator("#differences");
+  await choose.last().click();
+  assert.match(await table.textContent(), /Choose a second/);
+  await choose.first().click();
+  assert.equal(await table.locator("strong").textContent(), "+6.14 °C");
+  assert.deepEqual(await table.locator("td").allTextContents(), ["33.868", "40.004", "5", "8"]);
+  assert.match(await table.textContent(), /Insulation/);
+  await checkFit(page);
+  await page.locator("#language").selectOption("zh-TW");
+  assert.match(await table.textContent(), /睡袋厚度/);
+  await checkFit(page);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  if (name === "mobile") {
+    await checkReachable(page, "#cancel-compare");
+    await checkReachable(page, ".record:last-child .danger");
+  }
+  await capture(page, name + "-compare");
+  await page.locator("#language").selectOption("en");
+  await choose.last().click();
+  await choose.last().click();
+  assert.equal(await table.locator("strong").textContent(), "-6.14 °C");
+  await page.locator("#cancel-compare").click();
+  assert.ok(await page.locator("#comparison").isHidden());
+  assert.equal(await page.locator(".compare[aria-pressed=true]").count(), 0);
 }
 
 async function scenario(browser, url, width, height, name) {
@@ -159,6 +191,7 @@ async function scenario(browser, url, width, height, name) {
   assert.equal(await page.locator("#insulation").textContent(), "5 cm");
   if (width <= 760) await checkReachable(page, "#run");
   assert.ok(await page.locator("#stale").isVisible());
+  if (name === "mobile") await checkDownloads(page);
   await page.locator("#run").click();
   await page.waitForFunction(() => document.querySelector("#stale").hidden);
   assert.equal(await page.locator("#crossing").textContent(), "Not reached");
@@ -167,6 +200,7 @@ async function scenario(browser, url, width, height, name) {
   await page.locator("nav a[href='#history']").click();
   await page.waitForSelector(".record");
   assert.equal(await page.locator(".record").count(), 2);
+  await checkComparison(page, name);
   await page.locator(".record summary").last().click();
   assert.match(await page.locator(".record details").last().textContent(), /6\.92 h/);
   const csv = page.waitForEvent("download");
@@ -252,8 +286,13 @@ async function checkHistory(browser, url) {
     await first.locator("#toast").waitFor();
     assert.equal(await first.locator(history).count(), 2);
     await first.reload();
+    await first.locator(".record .compare").last().click();
+    await first.locator(".record .compare").first().click();
+    await first.locator("#differences table").waitFor();
     await first.locator(history + " .danger").first().click();
     await first.waitForFunction(() => document.querySelectorAll(".record").length === 1);
+    assert.equal(await first.locator("#differences table").count(), 0);
+    assert.equal(await first.locator(".compare[aria-pressed=true]").count(), 1);
     await second.locator("nav a[href='#history']").click();
     await second.waitForFunction(() => document.querySelectorAll(".record").length === 1);
     assert.match(await second.locator(history).textContent(), /5 cm/);
@@ -273,6 +312,24 @@ async function checkHistory(browser, url) {
     const summaries = await first.locator(history + " div > p").allTextContents();
     assert.equal(summaries.length, 3);
     for (const size of [2, 5, 8]) assert.ok(summaries.some(text => text.endsWith(size + " cm")));
+
+    // Replace the earliest run with an identical simulation at the same time.
+    // A stale delete in the tab with delayed storage events must leave it intact.
+    await first.locator(".record .compare").last().click();
+    await first.locator(".record .compare").first().click();
+    assert.equal(await first.locator(".record .compare:disabled").count(), 1);
+    await second.locator("nav a[href='#history']").click();
+    second.once("dialog", dialog => dialog.accept());
+    await second.locator("#clear").click();
+    await second.locator("#empty").waitFor();
+    await second.locator("nav a[href='#simulate']").click();
+    await second.locator("[data-cm='5']").click();
+    await second.locator("#run").click();
+    await second.locator("#chart svg").waitFor();
+    await first.locator(history + " .danger").last().click();
+    await first.waitForFunction(() => document.querySelectorAll(".record").length === 1);
+    assert.ok(await first.locator("#comparison").isHidden());
+    assert.match(await first.locator(history).textContent(), /5 cm/);
   } finally {
     await context.close();
   }
@@ -390,6 +447,13 @@ async function checkPages(browser, url, width, height) {
   await page.reload();
   await page.locator(".record").first().waitFor();
   assert.equal(await page.locator(".record").count(),2);
+  await press(".record:last-child .compare");
+  await press(".record:first-child .compare");
+  assert.deepEqual(await page.locator("#differences tr:not(:first-child) td").allTextContents(),
+    ["5", "8", "-8", "-5", "3", "0.5"]);
+  await checkFit(page);
+  await press("#cancel-compare");
+  assert.ok(await page.locator("#comparison").isHidden());
   assert.equal(await page.evaluate(()=>window.locationRequests),0);
   assert.deepEqual(errors,[]);
   await page.close();
