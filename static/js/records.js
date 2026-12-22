@@ -1,7 +1,8 @@
-import { createHistory, HISTORY_KEY, historyCSV } from "./history.js";
+import { compareRuns, createHistory, HISTORY_KEY, historyCSV, runKey } from "./history.js";
 import { byId, downloadCSV, language, notify, storageWarning, t } from "./ui.js";
 
 const runs = createHistory();
+let selected = [];
 let restoreInputs;
 
 // Keep the read and write in one critical section across tabs. On browsers
@@ -37,12 +38,17 @@ async function erase(change) {
   if (!byId("history").hidden) renderHistory();
 }
 
-function summary({ input }) {
-  return `${input.Tenv_C} °C  ·  ${input.Vwind} m/s  ·  ${t("睡袋", "Bag")} ${+(input.Tbag * 100).toFixed(3)} cm`;
+// Only weather and insulation belong in the chart caption and file name.
+export function runLabel({ input: { Tenv_C, Vwind, Tbag } }) {
+  const cm = Number((Tbag * 100).toPrecision(14));
+  return {
+    caption: `${Tenv_C} °C  ·  ${Vwind} m/s  ·  ${t("睡袋", "Bag")} ${cm} cm`,
+    filename: `hypothermia-12h_air${Tenv_C}C_wind${Vwind}ms_bag${cm}cm`,
+  };
 }
 
 function ending({ end }) {
-  return end === null ? t("舊版輸入", "Legacy inputs") : `12 h → ${end.toFixed(2)} °C`;
+  return end === null ? t("舊版，請重跑", "Rerun inputs") : `12 h → ${end.toFixed(2)} °C`;
 }
 
 function detailsFor({ input, end, crossing }) {
@@ -66,8 +72,72 @@ function element(name, text, css) {
   return el;
 }
 
+function comparisonRow(label, a, b) {
+  const row = element("tr", "");
+  const name = element("th", label);
+  name.scope = "row";
+  row.append(name, element("td", a), element("td", b));
+  return row;
+}
+
+function differences(a, b) {
+  const result = compareRuns(a, b);
+  if (!result) return [element("p", t("再選一筆紀錄，與 A 比較。", "Choose a second run to compare with A."))];
+  const delta = Number(result.delta.toFixed(2));
+  const line = element("p", t("12 小時溫差", "12 h difference") + "  ·  B − A");
+  line.append(element("strong", `${delta > 0 ? "+" : ""}${delta.toFixed(2)} °C`));
+  const table = element("table", "");
+  const header = table.createTHead().insertRow();
+  for (const text of [t("項目", "Measure"), "A", "B"]) header.append(element("th", text));
+  const rows = table.createTBody();
+  // Show one guard digit for the endpoints. Compute B − A before rounding.
+  rows.append(comparisonRow("12 h (°C)", a.end.toFixed(3), b.end.toFixed(3)));
+  for (const key of result.changed) {
+    const field = byId("simulation").elements[key];
+    const value = run => Number((run.input[key] * Number(field.dataset.scale)).toPrecision(14));
+    const label = field.closest("label");
+    const name = key === "Tbag" ? t("睡袋厚度", "Insulation") : label.querySelector("[data-en]").textContent;
+    const unit = label.querySelector("small")?.textContent.replace(/^\((.*)\)$/, "$1");
+    rows.append(comparisonRow(unit ? `${name} (${unit})` : name, value(a), value(b)));
+  }
+  if (result.changed.length) return [line, table];
+  return [line, table, element("p", t("所有輸入值相同。", "All inputs match."))];
+}
+
+function bindComparison(choices) {
+  const panel = byId("comparison");
+  function sync() {
+    selected = selected.filter(key => choices.has(key));
+    for (const [key, { button }] of choices) {
+      const index = selected.indexOf(key);
+      button.disabled = index < 0 && selected.length === 2;
+      button.setAttribute("aria-pressed", String(index >= 0));
+      button.textContent = index < 0 ? t("比較", "Compare") : "✓ " + "AB"[index];
+      if (index < 0) button.removeAttribute("aria-label");
+      else button.setAttribute("aria-label", t("取消選取 ", "Deselect ") + "AB"[index]);
+    }
+    panel.hidden = !selected.length;
+    const records = selected.map(key => choices.get(key).record);
+    byId("differences").replaceChildren(...(records.length ? differences(...records) : []));
+  }
+  for (const [key, { button }] of choices) {
+    button.onclick = () => {
+      selected = selected.includes(key) ? selected.filter(id => id !== key) : [...selected, key];
+      sync();
+      if (selected.length === 2) panel.scrollIntoView({ block: "nearest" });
+    };
+  }
+  byId("cancel-compare").onclick = () => {
+    selected = [];
+    sync();
+    choices.values().next().value?.button.focus();
+  };
+  sync();
+}
+
 export function renderHistory() {
   const history = runs.entries;
+  const choices = new Map();
   byId("empty").hidden = history.length > 0;
   document.querySelector(".tools").hidden = !history.length;
   byId("records").replaceChildren(...history.map((record) => {
@@ -75,14 +145,24 @@ export function renderHistory() {
     const values = element("div", "");
     const stamp = new Date(record.id).toLocaleString(language(), { dateStyle: "medium", timeStyle: "short" });
     const status = record.temporary ? t(" · 僅此分頁", " · This tab only") : "";
-    values.append(element("p", summary(record)), element("time", stamp + status), detailsFor(record));
+    const caption = element("p", runLabel(record).caption);
+    caption.id = `run-${record.id}`;
+    values.append(caption, element("time", stamp + status), detailsFor(record));
     const load = element("button", t("套用", "Load"), "link");
     load.onclick = () => restoreInputs(record.input);
     const remove = element("button", t("刪除", "Delete"), "link danger");
     remove.onclick = () => erase(() => runs.remove(record));
     row.append(values, element("strong", ending(record)), load, remove);
+    if (record.end !== null) {
+      const button = element("button", "", "compare");
+      button.setAttribute("aria-controls", "comparison");
+      button.setAttribute("aria-describedby", caption.id);
+      choices.set(runKey(record), { button, record });
+      row.append(button);
+    }
     return row;
   }));
+  bindComparison(choices);
 }
 
 async function shareSummary() {
@@ -90,7 +170,7 @@ async function shareSummary() {
   if (!latest) return;
   const text = [
     t("熱傳模擬 · 僅供教學", "Heat transfer simulation · Educational use only"),
-    `${summary(latest)}  |  ${ending(latest)}`,
+    `${runLabel(latest).caption}  |  ${ending(latest)}`,
   ].join("\n");
   try {
     if (navigator.share) await navigator.share({ title: "Hypothermia", text });

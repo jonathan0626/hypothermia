@@ -175,20 +175,25 @@ function paint(svg, geometry, result, words, gradientId, width, height) {
   };
 }
 
-async function savePng(svg, words) {
+async function savePng(svg, words, { caption, filename }) {
   // Keep the current cursor and layout. All artwork and fonts are local.
   const { width, height } = svg.viewBox.baseVal;
-  const w = Math.max(320, width + 36), h = height + 96;
+  const canvas = document.createElement("canvas");
+  const context = canvas.getContext("2d");
+  context.font = "13px " + svg.getAttribute("font-family");
+  const w = Math.max(320, width + 36, Math.ceil(context.measureText(caption).width) + 48);
+  const h = height + 116;
   const frame = element("svg", {
     width: w * 2, height: h * 2, viewBox: `0 0 ${w} ${h}`,
     "font-family": svg.getAttribute("font-family"),
   });
   const plot = svg.cloneNode(true);
   plot.setAttribute("x", (w - width) / 2);
-  plot.setAttribute("y", 54);
+  plot.setAttribute("y", 74);
   frame.append(
     element("rect", { width: w, height: h, fill: PANEL }),
     element("text", { x: 20, y: 32, fill: TEXT, "font-size": 18, "font-weight": 600 }, words.title),
+    element("text", { x: 20, y: 54, fill: MUTED, "font-size": 13 }, caption),
     plot,
     element("text", { x: 20, y: h - 16, fill: MUTED, "font-size": 12 }, words.note),
   );
@@ -198,14 +203,13 @@ async function savePng(svg, words) {
     const image = new Image();
     image.src = url;
     await image.decode();
-    const canvas = document.createElement("canvas");
     canvas.width = w * 2;
     canvas.height = h * 2;
-    canvas.getContext("2d").drawImage(image, 0, 0);
+    context.drawImage(image, 0, 0);
     const png = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
     if (!png) throw new Error("PNG encoding failed");
     const link = document.createElement("a");
-    link.download = "hypothermia-12h.png";
+    link.download = filename + ".png";
     link.href = URL.createObjectURL(png);
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
@@ -301,6 +305,6 @@ export function drawChart(container, result, lang) {
       observer.disconnect();
       svg.remove();
     },
-    download: () => savePng(svg, words),
+    download: label => savePng(svg, words, label),
   };
 }

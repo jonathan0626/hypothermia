@@ -34,9 +34,11 @@ Run the **Hehuanshan demo** with 5 cm of insulation. On the results screen, sele
 | 5 cm | 33.87 °C | 6 h 55 min |
 | 8 cm | 40.00 °C | No crossing |
 
+Open **History** and tap **Compare** on the 5 cm run (A), then the 8 cm run (B). The table shows which inputs changed. The 12-hour difference is **+6.14 °C** (B − A), calculated before rounding.
+
 At 8 cm, the cylinder generates heat faster than it loses it. The [model](docs/model.md) keeps heat production constant and omits thermoregulation, moisture and ground contact.
 
-- **Read the curve.** Tap, drag horizontally or use the arrow keys to inspect each hour. Export the chart as PNG or download the 13 readings as CSV.
+- **Read the curve.** Tap, drag horizontally or use the arrow keys to inspect each hour. Download the chart as PNG or the 13 readings as CSV. Both filenames and the PNG caption identify the air temperature, wind and insulation used for that run.
 - **Revisit a run.** History keeps the latest 20 runs in your browser and syncs across tabs. Reload inputs, share the latest summary or export the history.
 - **Set defaults.** Save body measurements and choose Traditional Chinese or English.
 

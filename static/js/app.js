@@ -1,7 +1,7 @@
 import { drawChart } from "./chart.js";
 import { simulate } from "./model.js";
 import { applyInputs, initParameters, readInputs, syncSteppers } from "./parameters.js";
-import { initRecords, remember, renderHistory } from "./records.js";
+import { initRecords, remember, renderHistory, runLabel } from "./records.js";
 import { byId, downloadCSV, language, notify, post, readSetting, saveSetting, t, translate, validate } from "./ui.js";
 import { conditions, displayConditions, initWeather, manualWeather } from "./weather.js";
 
@@ -138,7 +138,7 @@ form.onsubmit = async (event) => {
 
 byId("png").onclick = async () => {
   try {
-    await chart.download();
+    await chart.download(runLabel(snapshot));
   } catch {
     notify(t("圖表下載失敗，請改用 CSV。", "Chart download failed. Try the CSV export."));
   }
@@ -147,7 +147,7 @@ byId("png").onclick = async () => {
 byId("hourly").onclick = () => {
   const { times, temps } = snapshot.result;
   const rows = times.map((hour, i) => `${hour},${temps[i].toFixed(4)}`);
-  downloadCSV("hypothermia-12h.csv", ["hours,temperature_c", ...rows].join("\r\n"));
+  downloadCSV(runLabel(snapshot).filename + ".csv", ["hours,temperature_c", ...rows].join("\r\n"));
 };
 
 byId("language").onchange = ({ target }) => {

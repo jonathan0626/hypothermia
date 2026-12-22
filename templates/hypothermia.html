@@ -161,13 +161,20 @@
     </div>
     <section class="wrap subpage" id="history" hidden>
       <h1 tabindex="-1">{{ tr('模擬紀錄', 'Simulation history') }}</h1>
-      <p class="hint">{{ tr('本機保留最近 20 筆。舊版紀錄僅保留輸入值，請重新模擬。', 'The latest 20 runs stay on this device. Rerun older inputs to get updated results.') }}</p>
+      <p class="hint">{{ tr('本機保留最近 20 筆，可選兩筆比較。', 'Compare two of the latest 20 runs saved on this device.') }}</p>
       <div class="panel">
         <div class="row tools">
           <button id="csv" class="link">{{ icon('download') }} CSV</button>
           <button id="share" class="link">{{ icon('share') }}{{ tr('分享最新一筆', 'Share latest') }}</button>
           <button id="clear" class="link danger">{{ icon('trash') }}{{ tr('清空', 'Clear') }}</button>
         </div>
+        <section id="comparison" aria-labelledby="compare-title" hidden>
+          <div class="row">
+            <h2 id="compare-title">{{ tr('比較模擬', 'Compare runs') }}</h2>
+            <button class="link" id="cancel-compare">{{ tr('取消比較', 'Cancel') }}</button>
+          </div>
+          <div id="differences" aria-live="polite" aria-atomic="true"></div>
+        </section>
         <div id="records"></div>
         <div id="empty">
           {{ icon('clock') }}<p>{{ tr('完成第一次模擬後，就能在這裡比較紀錄。', 'Run a simulation to compare results here.') }}</p>

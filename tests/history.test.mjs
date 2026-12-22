@@ -1,6 +1,6 @@
 import test, { beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { createHistory, historyCSV, readHistory, writeHistory } from "../static/js/history.js";
+import { compareRuns, createHistory, historyCSV, readHistory, runKey, writeHistory } from "../static/js/history.js";
 
 const input = {
   M: 1.7, Wkg: 65, Wshould: 0.4, Tbag: 0.05, kbag: 0.06,
@@ -149,6 +149,49 @@ test("a coarse clock still produces distinct IDs and keeps the latest 20 runs", 
   assert.deepEqual(history.entries, readHistory());
   assert.deepEqual(history.entries.map(row => row.input.Vwind), Array.from({ length: 20 }, (_, i) => 24 - i));
   assert.equal(historyCSV(history.entries).split("\r\n").length, 21);
+});
+
+test("a delayed delete cannot erase a new save with the same timestamp and inputs", (t) => {
+  t.mock.method(Date, "now", () => 100);
+  const first = createHistory();
+  first.add(input, result);
+  const second = createHistory();
+  const [stale] = second.entries;
+  assert.equal(runKey(first.entries[0]), runKey(stale));
+  first.remove(first.entries[0]);
+  first.add(input, result);
+  const [fresh] = first.entries;
+  assert.equal(fresh.id, stale.id);
+  assert.notEqual(runKey(fresh), runKey(stale));
+  assert.equal(second.remove(stale), true);
+  assert.deepEqual(readHistory(), [fresh]);
+  assert.equal(historyCSV([fresh]), historyCSV([stale]));
+});
+
+test("legacy keys distinguish replacement inputs and never match new saves", (t) => {
+  t.mock.method(Date, "now", () => 100);
+  const old = run(100);
+  writeHistory([old]);
+  const tab = createHistory();
+  const changed = { ...old, input: { ...input, Tbag: 0.08 } };
+  writeHistory([changed]);
+  tab.remove(tab.entries[0]);
+  assert.deepEqual(readHistory(), [changed]);
+  tab.clear();
+  tab.add(input, result);
+  tab.remove(old);
+  assert.equal(readHistory().length, 1);
+});
+
+test("comparisons follow selection order, ignore metadata and require two current results", () => {
+  const a = run(1);
+  const b = { ...run(2), end: 36, input: { ...input, M: 1.8, Tbag: 0.08, Vwind: 1 } };
+  const changed = ["M", "Tbag", "Vwind"];
+  assert.deepEqual(compareRuns(a, b), { delta: 2.5, changed });
+  assert.deepEqual(compareRuns(b, a), { delta: -2.5, changed });
+  assert.deepEqual(compareRuns(a, { ...run(2), temporary: true }), { delta: 0, changed: [] });
+  assert.equal(compareRuns(a), null);
+  assert.equal(compareRuns({ ...a, end: null }, b), null);
 });
 
 test("quota failures keep local runs exportable across updates without saving them later", (t) => {
