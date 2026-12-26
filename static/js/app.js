@@ -3,7 +3,7 @@ import { simulate } from "./model.js";
 import { applyInputs, initParameters, readInputs, syncSteppers } from "./parameters.js";
 import { initRecords, remember, renderHistory, runLabel } from "./records.js";
 import { byId, downloadCSV, language, notify, post, readSetting, saveSetting, t, translate, validate } from "./ui.js";
-import { conditions, displayConditions, initWeather, manualWeather } from "./weather.js";
+import { cancelWeather, conditions, displayConditions, initWeather, manualWeather } from "./weather.js";
 
 const form = byId("simulation");
 const demo = byId("thermal-model");
@@ -109,6 +109,8 @@ form.onsubmit = async (event) => {
     render();
   }
   if (!validate(form)) return;
+  // Run exactly the conditions on screen, even if a weather lookup is pending.
+  cancelWeather();
   const input = readInputs();
   const submitted = conditions();
   pendingRun = new AbortController();
@@ -166,6 +168,7 @@ initRecords((input) => {
   location.hash = "simulate";
 });
 window.addEventListener("hashchange", () => {
+  cancelWeather();
   cancelRun();
   render();
 });
