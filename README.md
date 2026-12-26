@@ -83,7 +83,9 @@ Run `python tools/build_demo.py` and serve `dist/` over HTTP to preview the Page
 
 Set `CWA_API_KEY` in the **server environment** before startup to enable **Local weather**. See the [example configuration](.env.example), [CWA developer guide](https://opendata.cwa.gov.tw/devManual/description) and [hourly station dataset O-A0001-001](https://opendata.cwa.gov.tw/dataset/observation/O-A0001-001).
 
-The browser requests location only on demand. The server compares coordinates against a five-minute station cache and selects the closest valid reading within 50 km and 90 minutes. It never forwards user coordinates to CWA. Manual edits take precedence over late weather responses. Station conditions can differ significantly from conditions at a campsite.
+The browser requests location only on demand. Editing the weather, starting a simulation or leaving the view cancels a pending lookup. If the browser returns coordinates after cancellation, the app discards them before contacting the server.
+
+The server compares coordinates against a five-minute station cache and selects the closest valid reading within 50 km and 90 minutes. It never forwards user coordinates to CWA. Station conditions can differ significantly from conditions at a campsite.
 
 ## Architecture
 

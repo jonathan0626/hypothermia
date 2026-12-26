@@ -466,14 +466,11 @@ async function checkWeather(browser, url) {
     geolocation: { latitude: 24, longitude: 121 }, permissions: ["geolocation"],
   });
   page.setDefaultTimeout(5000);
-  await page.route(url, async (route) => {
-    const response = await route.fetch();
-    const body = (await response.text()).replace('data-weather="off"', 'data-weather="on"');
-    await route.fulfill({ response, body });
-  });
   let release;
   let hold;
+  let requests = 0;
   await page.route(url + "api/weather", async (route) => {
+    requests++;
     assert.deepEqual(route.request().postDataJSON(), { lat: 24, lon: 121 });
     if (hold) await hold;
     await route.fulfill({ json: {
@@ -482,6 +479,7 @@ async function checkWeather(browser, url) {
     } });
   });
   await page.goto(url);
+  await page.evaluate(() => { document.body.dataset.weather = "on"; });
   await page.locator("#locate").click();
   await page.locator("#station").waitFor();
   assert.equal(await page.locator("#place").textContent(), "Test station");
@@ -491,13 +489,56 @@ async function checkWeather(browser, url) {
   const pending = page.waitForRequest(url + "api/weather");
   await page.locator("#locate").click();
   await pending;
+  const aborted = page.waitForEvent("requestfailed", request => request.url() === url + "api/weather");
   await page.locator("input[name=Tenv_C]").fill("-4");
+  await aborted;
+  release();
+  await page.waitForLoadState("networkidle");
+  assert.equal(await page.locator("#temperature").textContent(), "-4 °C");
+  assert.ok(await page.locator("#station").isHidden());
+
+  // Without AbortSignal.any, post() can only apply its timeout. The late
+  // response must still be ignored once a new simulation has started.
+  await page.evaluate(() => { AbortSignal.any = undefined; });
+  hold = new Promise((resolve) => { release = resolve; });
+  const next = page.waitForRequest(url + "api/weather");
+  await page.locator("#locate").click();
+  await next;
+  await page.locator("#run").click();
+  await page.locator("#chart svg").waitFor();
   const done = page.waitForResponse(url + "api/weather");
   release();
   await (await done).finished();
   await page.waitForLoadState("networkidle");
-  assert.equal(await page.locator("#temperature").textContent(), "-4 °C");
-  assert.ok(await page.locator("#station").isHidden());
+  assert.equal(await page.locator("input[name=Tenv_C]").inputValue(), "-4");
+  assert.ok(await page.locator("#stale").isHidden());
+  await page.locator("nav a[href='#simulate']").click();
+  await page.locator("#results").waitFor({ state: "hidden" });
+
+  // A permission prompt can finish after navigation or submission. Ignore its
+  // coordinates before sending a request, even if the form is visible again.
+  await page.evaluate(() => {
+    navigator.geolocation.getCurrentPosition = resolve => {
+      window.allowLocation = () => resolve({ coords: { latitude: 24, longitude: 121 } });
+    };
+  });
+  await page.locator("#locate").click();
+  await page.locator("nav a[href='#history']").click();
+  await page.locator("#history").waitFor();
+  await page.locator("nav a[href='#simulate']").click();
+  await page.locator("#locate").waitFor();
+  assert.ok(await page.locator("#locate").isEnabled());
+  await page.evaluate(() => window.allowLocation());
+  await page.waitForLoadState("networkidle");
+  await page.locator("#locate").click();
+  await page.locator("#run").click();
+  await page.locator("#chart svg").waitFor();
+  await page.evaluate(() => window.allowLocation());
+  await page.waitForLoadState("networkidle");
+  assert.equal(requests, 3);
+  assert.equal(await page.locator("input[name=Tenv_C]").inputValue(), "-4");
+  assert.ok(await page.locator("#stale").isHidden());
+  assert.ok(await page.locator("#locate").isEnabled());
   await page.close();
   console.log("Local mock weather and late responses passed");
 }

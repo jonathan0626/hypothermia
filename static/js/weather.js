@@ -4,7 +4,7 @@ const { Tenv_C: air, Vwind: wind } = byId("simulation").elements;
 const locate = byId("locate");
 let source = "sample";
 let observation;
-let requestId = 0;
+let pendingLookup;
 
 export function conditions() {
   return { source, observation, air: air.valueAsNumber, wind: wind.valueAsNumber };
@@ -25,11 +25,16 @@ export function displayConditions(values) {
   }
 }
 
+export function cancelWeather() {
+  pendingLookup?.abort();
+  pendingLookup = null;
+  if (locate) locate.disabled = false;
+}
+
 export function manualWeather() {
+  cancelWeather();
   source = "manual";
   observation = null;
-  requestId++;
-  if (locate) locate.disabled = false;
 }
 
 function weatherFailure(code) {
@@ -42,18 +47,21 @@ function weatherFailure(code) {
 export function initWeather(onEdit) {
   for (const input of [air, wind]) input.addEventListener("input", manualWeather);
   if (!locate) return; // The static edition has manual controls only.
+  window.addEventListener("pagehide", cancelWeather);
   locate.onclick = async () => {
     if (document.body.dataset.weather !== "on") return notify(weatherFailure("unconfigured"));
     if (!navigator.geolocation) return notify(weatherFailure("location"));
-    const id = ++requestId;
+    pendingLookup = new AbortController();
+    const { signal } = pendingLookup;
     locate.disabled = true;
     try {
       const { coords } = await new Promise((resolve, reject) =>
         navigator.geolocation.getCurrentPosition(resolve, () => reject(new Error("location")), { timeout: 8000 })
       );
-      if (id !== requestId) return;
-      const station = await post("/api/weather", { lat: coords.latitude, lon: coords.longitude });
-      if (id !== requestId) return;
+      // The browser can finish asking for permission after the user has moved on.
+      if (signal.aborted) return;
+      const station = await post("/api/weather", { lat: coords.latitude, lon: coords.longitude }, signal);
+      if (signal.aborted) return;
       air.value = station.temperature_c;
       wind.value = station.wind_ms;
       for (const field of [air, wind]) field.removeAttribute("aria-invalid");
@@ -61,9 +69,12 @@ export function initWeather(onEdit) {
       observation = station;
       onEdit();
     } catch (error) {
-      if (id === requestId) notify(weatherFailure(error.message));
+      if (!signal.aborted) notify(weatherFailure(error.message));
     } finally {
-      if (id === requestId) locate.disabled = false;
+      if (pendingLookup?.signal === signal) {
+        pendingLookup = null;
+        locate.disabled = false;
+      }
     }
   };
 }
